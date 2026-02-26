@@ -1,5 +1,9 @@
 let scriptIndex = 0;
 
+window.electron.onContentLoaded( () => {
+	scriptIndex = 0;
+} );
+
 // Debounce utility function
 function debounce( func, delay ) {
 	let timeoutId;

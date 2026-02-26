@@ -16,5 +16,6 @@ self.addEventListener( "DOMContentLoaded", () => {
 } );
 
 contextBridge.exposeInMainWorld( "electron", {
-	refresh: () => ipcRenderer.send( "refresh" )
+	refresh: () => ipcRenderer.send( "refresh" ),
+	onContentLoaded: callback => ipcRenderer.on( "content", () => callback() )
 } );
