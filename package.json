@@ -32,7 +32,7 @@
 		"electron": "^45.5.0",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.16.0",
-		"eslint-config-reverentgeek": "^7.2.5"
+		"eslint-config-reverentgeek": "^7.2.6"
 	},
 	"dependencies": {
 		"chokidar": "^6.0.0",

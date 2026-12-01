@@ -3,5 +3,6 @@ allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
   - eslint-config-reverentgeek
+  - globals@17.15.0
 onlyBuiltDependencies:
   - electron
