@@ -29,13 +29,13 @@
 		"@codemirror/theme-one-dark": "^6.1.3",
 		"@electron/packager": "^20.3.1",
 		"codemirror": "^6.0.2",
-		"electron": "^45.6.1",
+		"electron": "^45.7.0",
 		"esbuild": "^0.28.2",
-		"eslint": "^10.16.0",
-		"eslint-config-reverentgeek": "^7.2.7"
+		"eslint": "^10.17.0",
+		"eslint-config-reverentgeek": "^7.2.8"
 	},
 	"dependencies": {
-		"chokidar": "^6.0.0",
+		"chokidar": "^6.0.1",
 		"showdown": "^2.1.0"
 	},
 	"packageManager": "pnpm@12.29.0+sha512.deae9ae2928a517c74b622f46829a861265c024d8a26f0900d551a894f026951b8c3a8bfa09cccda152d354adae29fdea33667f67ad6b19c079450a5239a2871"
