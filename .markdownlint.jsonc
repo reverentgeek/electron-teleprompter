@@ -1,0 +1,4 @@
+{
+	// Prose is written one paragraph per line, so line length isn't enforced.
+	"MD013": false
+}

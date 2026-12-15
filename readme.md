@@ -23,7 +23,7 @@ Use the File -> Open menu (or keyboard shortcut) to open a text file that contai
 
 ### What is Markdown?
 
-Markdown is a lightweight syntax for creating formatted documents. For example, headings use the <code>#</code> symbol.
+Markdown is a lightweight syntax for creating formatted documents. For example, headings use the `#` symbol.
 
 ```md
 # This is a Main Heading
@@ -54,7 +54,7 @@ The teleprompter can listen to you and scroll the script automatically as you sp
 
 - Press `Cmd/Ctrl+Shift+L` (or `Script > Toggle Auto-scroll`) to start listening. A green "Listening" pill appears in the top-right corner.
 - Start reading your script. As you speak, the prompter smoothly scrolls to keep your current word on the reading line, which starts about a third of the way down the screen.
-- Stage directions in square brackets, such as `[smile]` or `[pause for applause]`, stay on screen but are ignored when matching your speech, so the prompter doesn't wait for words you won't say.
+- Stage directions in square brackets, such as `[smile]` or `[pause for emphasis]`, stay on screen but are ignored when matching your speech, so the prompter doesn't wait for words you won't say.
 - If you scroll manually (trackpad, arrow keys, page keys), auto-scroll yields to you for a few seconds before resuming.
 - Press `Cmd/Ctrl+Shift+L` again, or click the indicator pill, to stop listening.
 
@@ -122,15 +122,15 @@ A few notes:
 
 #### Shortcuts for voice-driven auto-scroll
 
-| Shortcut              | Action                        |
-| --------------------- | ----------------------------- |
-| `Cmd/Ctrl+Shift+L`    | Toggle auto-scroll            |
-| `Cmd/Ctrl+]`          | Increase auto-scroll speed    |
-| `Cmd/Ctrl+[`          | Decrease auto-scroll speed    |
-| `Cmd/Ctrl+\`          | Reset auto-scroll speed       |
-| `Cmd+Option+Up` / `Ctrl+Alt+Up` | Move reading line up          |
-| `Cmd+Option+Down` / `Ctrl+Alt+Down` | Move reading line down        |
-| `Cmd+Option+0` / `Ctrl+Alt+0` | Reset reading line            |
+| Shortcut                            | Action                     |
+| ----------------------------------- | -------------------------- |
+| `Cmd/Ctrl+Shift+L`                  | Toggle auto-scroll         |
+| `Cmd/Ctrl+]`                        | Increase auto-scroll speed |
+| `Cmd/Ctrl+[`                        | Decrease auto-scroll speed |
+| `Cmd/Ctrl+\`                        | Reset auto-scroll speed    |
+| `Cmd+Option+Up` / `Ctrl+Alt+Up`     | Move reading line up       |
+| `Cmd+Option+Down` / `Ctrl+Alt+Down` | Move reading line down     |
+| `Cmd+Option+0` / `Ctrl+Alt+0`       | Reset reading line         |
 
 ## Developer Setup
 
