@@ -11,7 +11,14 @@ import {
 	SCROLL_SPEED_MIN,
 	SCROLL_SPEED_MAX,
 	SCROLL_SPEED_DEFAULT,
-	SCROLL_SPEED_STEP
+	SCROLL_SPEED_STEP,
+	markStageDirections,
+	setReadingLine,
+	getReadingLine,
+	READING_LINE_MIN,
+	READING_LINE_MAX,
+	READING_LINE_DEFAULT,
+	READING_LINE_STEP
 } from "./word-index.js";
 import { createAligner } from "./aligner.js";
 
@@ -182,5 +189,12 @@ export {
 	SCROLL_SPEED_MIN,
 	SCROLL_SPEED_MAX,
 	SCROLL_SPEED_DEFAULT,
-	SCROLL_SPEED_STEP
+	SCROLL_SPEED_STEP,
+	markStageDirections,
+	setReadingLine,
+	getReadingLine,
+	READING_LINE_MIN,
+	READING_LINE_MAX,
+	READING_LINE_DEFAULT,
+	READING_LINE_STEP
 };

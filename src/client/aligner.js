@@ -24,9 +24,13 @@ const CONTENT_WORD_MAX_DF = 3;
 const MIN_CONTENT_MATCHES_LOCAL = 2;
 const MIN_CONTENT_MATCHES_GLOBAL = 3;
 
-const NORMALIZE_REGEX = /[^\w']/g;
+// Apostrophes are stripped along with other punctuation, so a heard "isn't"
+// (straight apostrophe) matches a typed "isn’t" (curly apostrophe).
+const NORMALIZE_REGEX = /[^\w]/g;
 
-function normalize( word ) {
+// Shared with word-index.js: script words and recognized words must be
+// normalized identically or they can never match.
+export function normalizeWord( word ) {
 	return word.toLowerCase().replace( NORMALIZE_REGEX, "" );
 }
 
@@ -54,7 +58,7 @@ export function createAligner( scriptWords ) {
 	}
 
 	function addRecognized( word ) {
-		const cleaned = normalize( word );
+		const cleaned = normalizeWord( word );
 		if ( !cleaned ) return;
 		recent.push( cleaned );
 		if ( recent.length > RECENT_WINDOW ) recent.shift();

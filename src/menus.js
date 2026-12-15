@@ -119,6 +119,28 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 			},
 			{ type: "separator" },
 			{
+				label: "Move Reading Line Up",
+				accelerator: "CmdOrCtrl+Alt+Up",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustReadingLine", "up" );
+				}
+			},
+			{
+				label: "Move Reading Line Down",
+				accelerator: "CmdOrCtrl+Alt+Down",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustReadingLine", "down" );
+				}
+			},
+			{
+				label: "Reset Reading Line",
+				accelerator: "CmdOrCtrl+Alt+0",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustReadingLine", "reset" );
+				}
+			},
+			{ type: "separator" },
+			{
 				label: "Select Microphone…",
 				click: () => {
 					browserWindow.webContents.send( "menuSelectMicrophone" );

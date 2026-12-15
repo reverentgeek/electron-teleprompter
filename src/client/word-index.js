@@ -2,10 +2,53 @@
 // Walks text nodes inside a root element, splits into normalized words,
 // and stores a DOM Range for each word so we can scroll to it later.
 
-const NORMALIZE_REGEX = /[^\w']/g;
+import { normalizeWord } from "./aligner.js";
 
-function normalize( word ) {
-	return word.toLowerCase().replace( NORMALIZE_REGEX, "" );
+// --- Stage directions ---
+// Bracketed cues such as [smile] or [pause for applause] aren't spoken, so they
+// are wrapped in a span and kept out of the word index. Otherwise the aligner
+// waits for words the reader will never say.
+
+const STAGE_DIRECTION_CLASS = "stage-direction";
+const STAGE_DIRECTION_REGEX = /\[[^[\]\n]+\]/g;
+// Code samples and links are left alone: their brackets aren't cues.
+const STAGE_DIRECTION_SKIP = "code, pre, a, script, style";
+
+export function markStageDirections( rootEl ) {
+	if ( !rootEl ) return;
+	const walker = document.createTreeWalker( rootEl, NodeFilter.SHOW_TEXT, {
+		acceptNode: node =>
+			node.parentElement?.closest( `${ STAGE_DIRECTION_SKIP }, .${ STAGE_DIRECTION_CLASS }` )
+				? NodeFilter.FILTER_REJECT
+				: NodeFilter.FILTER_ACCEPT
+	} );
+	// Collect first: wrapping text while the walker is live would skip nodes.
+	const nodes = [];
+	let node;
+	while ( ( node = walker.nextNode() ) ) {
+		if ( node.nodeValue.includes( "[" ) ) nodes.push( node );
+	}
+	for ( const textNode of nodes ) {
+		const text = textNode.nodeValue;
+		const matches = [ ...text.matchAll( STAGE_DIRECTION_REGEX ) ];
+		if ( !matches.length ) continue;
+		const fragment = document.createDocumentFragment();
+		let last = 0;
+		for ( const match of matches ) {
+			if ( match.index > last ) {
+				fragment.append( text.slice( last, match.index ) );
+			}
+			const span = document.createElement( "span" );
+			span.className = STAGE_DIRECTION_CLASS;
+			span.textContent = match[0];
+			fragment.append( span );
+			last = match.index + match[0].length;
+		}
+		if ( last < text.length ) {
+			fragment.append( text.slice( last ) );
+		}
+		textNode.replaceWith( fragment );
+	}
 }
 
 export function buildWordIndex( rootEl ) {
@@ -13,14 +56,19 @@ export function buildWordIndex( rootEl ) {
 	const ranges = [];
 	if ( !rootEl ) return { words, ranges };
 
-	const walker = document.createTreeWalker( rootEl, NodeFilter.SHOW_TEXT );
+	const walker = document.createTreeWalker( rootEl, NodeFilter.SHOW_TEXT, {
+		acceptNode: node =>
+			node.parentElement?.closest( `.${ STAGE_DIRECTION_CLASS }` )
+				? NodeFilter.FILTER_REJECT
+				: NodeFilter.FILTER_ACCEPT
+	} );
 	const wordRegex = /\S+/g;
 	let node;
 	while ( ( node = walker.nextNode() ) ) {
 		const text = node.nodeValue;
 		let match;
 		while ( ( match = wordRegex.exec( text ) ) !== null ) {
-			const cleaned = normalize( match[0] );
+			const cleaned = normalizeWord( match[0] );
 			if ( !cleaned ) continue;
 			const range = document.createRange();
 			range.setStart( node, match.index );
@@ -32,9 +80,30 @@ export function buildWordIndex( rootEl ) {
 	return { words, ranges };
 }
 
+// --- Reading line ---
+// Where the reader's eyes rest, as a fraction of the window height. Auto-scroll
+// keeps the current word on this line, and the aligner starts from it.
+
+export const READING_LINE_MIN = 0.1;
+export const READING_LINE_MAX = 0.9;
+export const READING_LINE_DEFAULT = 0.33;
+export const READING_LINE_STEP = 0.05;
+
+let readingLine = READING_LINE_DEFAULT;
+
+export function setReadingLine( value ) {
+	if ( !Number.isFinite( value ) ) return;
+	const clamped = Math.max( READING_LINE_MIN, Math.min( READING_LINE_MAX, value ) );
+	readingLine = Math.round( clamped * 100 ) / 100;
+}
+
+export function getReadingLine() {
+	return readingLine;
+}
+
 // Index of the first word at or below the reading line (the same anchor
 // scrollToWord targets), so the aligner can start where the reader is looking.
-export function findWordAtViewport( ranges, verticalAnchor = 0.33 ) {
+export function findWordAtViewport( ranges, verticalAnchor = readingLine ) {
 	if ( !ranges?.length ) return 0;
 	const anchorY = window.innerHeight * verticalAnchor;
 	let lo = 0;
@@ -135,7 +204,7 @@ export function scrollToWord( index, ranges, opts = {} ) {
 	const range = ranges[index];
 	const rect = range.getBoundingClientRect();
 	if ( rect.width === 0 && rect.height === 0 ) return;
-	const verticalAnchor = opts.verticalAnchor ?? 0.33;
+	const verticalAnchor = opts.verticalAnchor ?? readingLine;
 	const targetY = Math.max( 0, window.scrollY + rect.top - window.innerHeight * verticalAnchor );
 	if ( opts.smooth === false ) {
 		scrollTargetY = null;

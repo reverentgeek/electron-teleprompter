@@ -7,7 +7,12 @@ import {
 	SCROLL_SPEED_MIN,
 	SCROLL_SPEED_MAX,
 	SCROLL_SPEED_DEFAULT,
-	SCROLL_SPEED_STEP
+	SCROLL_SPEED_STEP,
+	markStageDirections,
+	setReadingLine,
+	getReadingLine,
+	READING_LINE_DEFAULT,
+	READING_LINE_STEP
 } from "./auto-scroll.js";
 
 let scriptIndex = 0;
@@ -141,8 +146,14 @@ function noteManualScroll() {
 window.addEventListener( "wheel", noteManualScroll, { passive: true } );
 window.addEventListener( "mousedown", noteManualScroll );
 const SCROLL_KEYS = new Set( [ "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "PageUp", "PageDown", "Home", "End", " " ] );
+// Cmd/Ctrl+Alt combos are menu shortcuts (e.g. moving the reading line), not
+// manual scrolling, and must not trigger the teleprompter's own key handling.
+function isMenuChord( e ) {
+	return ( e.metaKey || e.ctrlKey ) && e.altKey;
+}
+
 document.addEventListener( "keydown", ( e ) => {
-	if ( SCROLL_KEYS.has( e.key ) ) noteManualScroll();
+	if ( SCROLL_KEYS.has( e.key ) && !isMenuChord( e ) ) noteManualScroll();
 }, true );
 
 function scrollPreviewToCursorLine() {
@@ -356,6 +367,8 @@ if ( btnCancel ) {
 document.addEventListener( "keydown", ( event ) => {
 	// Suppress teleprompter shortcuts when in edit mode
 	if ( isEditMode ) return;
+	// Don't preventDefault: on Windows/Linux that would swallow the menu accelerator.
+	if ( isMenuChord( event ) ) return;
 
 	if ( ( event.key === "ArrowDown" || event.key === "ArrowUp" ) && !( ( event.metaKey || event.ctrlKey ) && event.shiftKey ) ) {
 		// Allow default scroll behavior, but track it
@@ -430,6 +443,7 @@ if ( resizeHandle ) {
 window.electron.onContent( ( content ) => {
 	if ( md ) {
 		md.innerHTML = content;
+		markStageDirections( md );
 		if ( pendingScrollToCursor ) {
 			pendingScrollToCursor = false;
 			requestAnimationFrame( () => scrollPreviewToCursorLine() );
@@ -674,6 +688,58 @@ window.electron.onAutoScrollSpeed( ( value ) => {
 } );
 
 window.electron.onMenuAdjustAutoScrollSpeed( adjustAutoScrollSpeed );
+
+// --- Reading line ---
+
+const readingLineMarker = document.getElementById( "reading-line-marker" );
+const READING_LINE_MARKER_MS = 1500;
+let readingLineMarkerTimer = null;
+
+function applyReadingLine( value, save = true ) {
+	setReadingLine( value );
+	if ( save ) {
+		window.electron.saveReadingLine( getReadingLine() );
+	}
+}
+
+function showReadingLineMarker() {
+	if ( !readingLineMarker ) return;
+	readingLineMarker.classList.remove( "hidden" );
+	// The mirror transform on <body> makes it the containing block for fixed
+	// elements, so measure where top: 0 lands and offset from there.
+	readingLineMarker.style.top = "0px";
+	const originY = readingLineMarker.getBoundingClientRect().top;
+	readingLineMarker.style.top = `${ getReadingLine() * window.innerHeight - originY }px`;
+	clearTimeout( readingLineMarkerTimer );
+	readingLineMarkerTimer = setTimeout( () => {
+		readingLineMarker.classList.add( "hidden" );
+	}, READING_LINE_MARKER_MS );
+}
+
+function adjustReadingLine( action ) {
+	if ( isEditMode ) return;
+	if ( action === "up" ) {
+		applyReadingLine( getReadingLine() - READING_LINE_STEP );
+	} else if ( action === "down" ) {
+		applyReadingLine( getReadingLine() + READING_LINE_STEP );
+	} else if ( action === "reset" ) {
+		applyReadingLine( READING_LINE_DEFAULT );
+	} else {
+		return;
+	}
+	// Keep the current word on the new line while listening.
+	if ( autoScrollActive && autoScrollHandle ) {
+		scrollToWord( autoScrollHandle.getPosition(), autoScrollHandle.wordIndex.ranges );
+	}
+	showReadingLineMarker();
+	showTransientHint( `Reading line ${ Math.round( getReadingLine() * 100 ) }%`, READING_LINE_MARKER_MS );
+}
+
+window.electron.onReadingLine( ( value ) => {
+	applyReadingLine( value, false );
+} );
+
+window.electron.onMenuAdjustReadingLine( adjustReadingLine );
 
 // --- Microphone selection ---
 

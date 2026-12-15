@@ -19,7 +19,8 @@ const defaultConfig = {
 	recentFiles: [],
 	deepgramApiKey: null,
 	autoScrollSpeed: 1,
-	audioDeviceId: null
+	audioDeviceId: null,
+	readingLine: 0.33
 };
 
 const stateManager = stateFactory( defaultConfig );
@@ -32,6 +33,7 @@ let currentMirrored = defaultConfig.mirrored;
 let currentDeepgramApiKey = null;
 let currentAutoScrollSpeed = defaultConfig.autoScrollSpeed;
 let currentAudioDeviceId = null;
+let currentReadingLine = defaultConfig.readingLine;
 let recentFiles = [];
 let currentFilePath = null;
 let hasUnsavedChanges = false;
@@ -57,7 +59,8 @@ const saveState = async ( win ) => {
 		recentFiles,
 		deepgramApiKey: currentDeepgramApiKey,
 		autoScrollSpeed: currentAutoScrollSpeed,
-		audioDeviceId: currentAudioDeviceId
+		audioDeviceId: currentAudioDeviceId,
+		readingLine: currentReadingLine
 	} );
 };
 
@@ -87,6 +90,7 @@ const createWindow = ( state ) => {
 		win.webContents.send( "opacity", state.opacity ?? defaultConfig.opacity );
 		win.webContents.send( "mirrored", state.mirrored || false );
 		win.webContents.send( "autoScrollSpeed", state.autoScrollSpeed ?? defaultConfig.autoScrollSpeed );
+		win.webContents.send( "readingLine", state.readingLine ?? defaultConfig.readingLine );
 	} );
 
 	win.on( "close", async ( event ) => {
@@ -178,6 +182,7 @@ app.whenReady().then( async () => {
 	currentDeepgramApiKey = state.deepgramApiKey || null;
 	currentAutoScrollSpeed = state.autoScrollSpeed ?? defaultConfig.autoScrollSpeed;
 	currentAudioDeviceId = state.audioDeviceId || null;
+	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
 
 	ipcMain.on( "fontSize", ( _event, size ) => {
 		currentFontSize = size;
@@ -194,6 +199,12 @@ app.whenReady().then( async () => {
 	ipcMain.on( "autoScrollSpeed", ( _event, value ) => {
 		if ( Number.isFinite( value ) ) {
 			currentAutoScrollSpeed = value;
+		}
+	} );
+
+	ipcMain.on( "readingLine", ( _event, value ) => {
+		if ( Number.isFinite( value ) ) {
+			currentReadingLine = value;
 		}
 	} );
 

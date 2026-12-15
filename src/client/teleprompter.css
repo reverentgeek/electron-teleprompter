@@ -69,6 +69,16 @@ a { color: #ffffffcc; }
 	content: "● ";
 }
 
+#reading-line-marker {
+	position: fixed;
+	left: 0;
+	right: 0;
+	height: 0;
+	border-top: 2px dashed rgba(40, 167, 69, 0.85);
+	pointer-events: none;
+	z-index: 999;
+}
+
 .modal {
 	position: fixed;
 	inset: 0;

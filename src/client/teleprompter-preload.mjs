@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld( "electron", {
 	saveAutoScrollSpeed: value => ipcRenderer.send( "autoScrollSpeed", value ),
 	onOpacity: callback => ipcRenderer.on( "opacity", ( _event, value ) => callback( value ) ),
 	saveOpacity: value => ipcRenderer.send( "opacity", value ),
+	onReadingLine: callback => ipcRenderer.on( "readingLine", ( _event, value ) => callback( value ) ),
+	saveReadingLine: value => ipcRenderer.send( "readingLine", value ),
 	resizeWindow: ( width, height ) => ipcRenderer.send( "resizeWindow", width, height ),
 
 	// Editor IPC
@@ -38,6 +40,7 @@ contextBridge.exposeInMainWorld( "electron", {
 	onToggleAutoScroll: callback => ipcRenderer.on( "toggleAutoScroll", () => callback() ),
 	onMenuSetDeepgramKey: callback => ipcRenderer.on( "menuSetDeepgramKey", () => callback() ),
 	onMenuAdjustAutoScrollSpeed: callback => ipcRenderer.on( "menuAdjustAutoScrollSpeed", ( _event, action ) => callback( action ) ),
+	onMenuAdjustReadingLine: callback => ipcRenderer.on( "menuAdjustReadingLine", ( _event, action ) => callback( action ) ),
 	getAudioDeviceId: () => ipcRenderer.send( "getAudioDeviceId" ),
 	setAudioDeviceId: deviceId => ipcRenderer.send( "setAudioDeviceId", deviceId ),
 	onAudioDeviceId: callback => ipcRenderer.on( "audioDeviceId", ( _event, payload ) => callback( payload ) ),

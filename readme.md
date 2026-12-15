@@ -53,7 +53,8 @@ The teleprompter can listen to you and scroll the script automatically as you sp
 #### Auto-Scroll Usage
 
 - Press `Cmd/Ctrl+Shift+L` (or `Script > Toggle Auto-scroll`) to start listening. A green "Listening" pill appears in the top-right corner.
-- Start reading your script. As you speak, the prompter smoothly scrolls to keep your current word about a third of the way down the screen.
+- Start reading your script. As you speak, the prompter smoothly scrolls to keep your current word on the reading line, which starts about a third of the way down the screen.
+- Stage directions in square brackets, such as `[smile]` or `[pause for applause]`, stay on screen but are ignored when matching your speech, so the prompter doesn't wait for words you won't say.
 - If you scroll manually (trackpad, arrow keys, page keys), auto-scroll yields to you for a few seconds before resuming.
 - Press `Cmd/Ctrl+Shift+L` again, or click the indicator pill, to stop listening.
 
@@ -68,6 +69,18 @@ Auto-scroll uses a smooth, critically-damped animation. If it feels too laggy or
 | `Cmd/Ctrl+\`         | Reset auto-scroll speed to 1×   |
 
 The speed is persisted across sessions. Speed range is 0.25× to 4× in 0.1 steps.
+
+#### Moving the reading line
+
+If your eyes rest higher or lower on the screen (for example, to stay close to the camera), move the reading line. A dashed marker briefly shows where it is.
+
+| Shortcut                              | Action                     |
+| ------------------------------------- | -------------------------- |
+| `Cmd+Option+Up` / `Ctrl+Alt+Up`       | Move the reading line up   |
+| `Cmd+Option+Down` / `Ctrl+Alt+Down`   | Move the reading line down |
+| `Cmd+Option+0` / `Ctrl+Alt+0`         | Reset the reading line     |
+
+The reading line is persisted across sessions and ranges from 10% to 90% of the window height.
 
 #### Selecting a microphone
 
@@ -115,6 +128,9 @@ A few notes:
 | `Cmd/Ctrl+]`          | Increase auto-scroll speed    |
 | `Cmd/Ctrl+[`          | Decrease auto-scroll speed    |
 | `Cmd/Ctrl+\`          | Reset auto-scroll speed       |
+| `Cmd+Option+Up` / `Ctrl+Alt+Up` | Move reading line up          |
+| `Cmd+Option+Down` / `Ctrl+Alt+Down` | Move reading line down        |
+| `Cmd+Option+0` / `Ctrl+Alt+0` | Reset reading line            |
 
 ## Developer Setup
 
