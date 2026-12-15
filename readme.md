@@ -6,6 +6,7 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 
 - Translucent overlay — see through the script to your presentation or video call
 - Built-in markdown editor with syntax highlighting
+- Steady scroll — glide the script at a set words-per-minute pace, no microphone needed
 - Voice-driven auto-scroll — speak your script and the prompter follows you, powered by [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
 - Adjustable background opacity
@@ -39,6 +40,18 @@ Use H2 tags (`##` in markdown) to create both headings and navigation points in 
 Press `Cmd/Ctrl+E` to open the built-in editor, or `Cmd/Ctrl+N` to start a new script. The editor uses a dark theme with syntax highlighting for markdown, and the background becomes opaque so you can focus on writing.
 
 You can freely toggle between the editor and the teleprompter preview with `Cmd/Ctrl+E` to see how your script looks — your changes are preserved as you switch back and forth. Save with `Cmd/Ctrl+S` or use `Cmd/Ctrl+Shift+S` to save as a new file. If you close the app or open a different file with unsaved changes, you'll be prompted to save first.
+
+### Steady Scroll
+
+Steady scroll glides the script at a set pace in words per minute. It doesn't need a microphone or an API key.
+
+- Press `Space` (or `Script > Toggle Steady Scroll`) to start or pause. Scrolling starts from wherever the script is.
+- While it's scrolling, press `Up` or `Down` to change the pace by 5 words per minute. The pace is shown in the indicator in the top-right corner, and is persisted across sessions.
+- The pace follows the words on screen: a dense paragraph passes at your chosen pace, and headings and gaps pass more quickly. Changing the font size or window size keeps the pace right.
+- Scroll by hand or jump between sections at any time; steady scroll pauses for a moment, then carries on from there.
+- It stops by itself at the end of the script. Click the indicator to stop it.
+
+The pace ranges from 60 to 300 words per minute and starts at 140. Steady scroll and voice-driven auto-scroll can't run at the same time: starting one stops the other.
 
 ### Voice-Driven Auto-Scroll
 
@@ -119,6 +132,15 @@ A few notes:
 | `Cmd/Ctrl+E`          | Toggle editor / preview       |
 | `Cmd/Ctrl+S`          | Save (in editor mode)         |
 | `Cmd/Ctrl+Shift+S`    | Save As (in editor mode)      |
+
+#### Shortcuts for steady scroll
+
+| Shortcut                 | Action                                 |
+| ------------------------ | -------------------------------------- |
+| `Space`                  | Start or pause steady scroll           |
+| `Cmd/Ctrl+Shift+Space`   | Start or pause steady scroll (menu)    |
+| `Up` (while scrolling)   | Increase pace by 5 words per minute    |
+| `Down` (while scrolling) | Decrease pace by 5 words per minute    |
 
 #### Shortcuts for voice-driven auto-scroll
 

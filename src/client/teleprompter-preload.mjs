@@ -41,6 +41,12 @@ contextBridge.exposeInMainWorld( "electron", {
 	onMenuSetDeepgramKey: callback => ipcRenderer.on( "menuSetDeepgramKey", () => callback() ),
 	onMenuAdjustAutoScrollSpeed: callback => ipcRenderer.on( "menuAdjustAutoScrollSpeed", ( _event, action ) => callback( action ) ),
 	onMenuAdjustReadingLine: callback => ipcRenderer.on( "menuAdjustReadingLine", ( _event, action ) => callback( action ) ),
+
+	// Steady scroll IPC
+	onSteadyScrollWpm: callback => ipcRenderer.on( "steadyScrollWpm", ( _event, value ) => callback( value ) ),
+	saveSteadyScrollWpm: value => ipcRenderer.send( "steadyScrollWpm", value ),
+	onToggleSteadyScroll: callback => ipcRenderer.on( "toggleSteadyScroll", () => callback() ),
+	onMenuAdjustSteadyWpm: callback => ipcRenderer.on( "menuAdjustSteadyWpm", ( _event, action ) => callback( action ) ),
 	getAudioDeviceId: () => ipcRenderer.send( "getAudioDeviceId" ),
 	setAudioDeviceId: deviceId => ipcRenderer.send( "setAudioDeviceId", deviceId ),
 	onAudioDeviceId: callback => ipcRenderer.on( "audioDeviceId", ( _event, payload ) => callback( payload ) ),

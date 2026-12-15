@@ -14,6 +14,17 @@ import {
 	READING_LINE_DEFAULT,
 	READING_LINE_STEP
 } from "./auto-scroll.js";
+import {
+	startSteadyScroll,
+	stopSteadyScroll,
+	isRunning as isSteadyRunning,
+	recalculate as recalculateSteady,
+	hold as holdSteady,
+	setWpm,
+	getWpm,
+	WPM_DEFAULT,
+	WPM_STEP
+} from "./steady-scroll.js";
 
 let scriptIndex = 0;
 const md = document.getElementById( "md" );
@@ -27,6 +38,9 @@ let fontSize = DEFAULT_FONT_SIZE;
 function setFontSize( size, save = true ) {
 	fontSize = Math.min( MAX_FONT_SIZE, Math.max( MIN_FONT_SIZE, size ) );
 	document.body.style.fontSize = `${ fontSize }em`;
+	if ( isSteadyRunning() ) {
+		requestAnimationFrame( recalculateSteady );
+	}
 	if ( save ) {
 		window.electron.saveFontSize( fontSize );
 	}
@@ -118,6 +132,8 @@ let speedHintTimer = null;
 const MANUAL_SCROLL_GRACE_MS = 3000;
 const MANUAL_SCROLL_SYNC_MS = 300;
 const SPEED_HINT_MS = 1500;
+// Steady scroll pauses this long after the reader scrolls by hand.
+const STEADY_MANUAL_HOLD_MS = 600;
 
 // Track manual scrolling in preview mode
 let ignoreNextScroll = false;
@@ -133,6 +149,9 @@ window.addEventListener( "scroll", () => {
 } );
 
 function noteManualScroll() {
+	if ( isSteadyRunning() ) {
+		holdSteady( STEADY_MANUAL_HOLD_MS );
+	}
 	if ( autoScrollActive ) {
 		lastManualScrollTs = Date.now();
 		cancelScroll();
@@ -152,8 +171,26 @@ function isMenuChord( e ) {
 	return ( e.metaKey || e.ctrlKey ) && e.altKey;
 }
 
+// Keys typed into a form field or pressed on a button (e.g. in the API key
+// modal) aren't shortcuts.
+function isFormField( target ) {
+	return !!target?.closest?.( "input, select, textarea, button" );
+}
+
+function hasModifier( e ) {
+	return e.metaKey || e.ctrlKey || e.altKey || e.shiftKey;
+}
+
+// Space, and Up/Down while steady scrolling, are steady-scroll controls rather
+// than manual scrolling (Space still scrolls by hand during voice auto-scroll).
+function isSteadyControlKey( e ) {
+	if ( hasModifier( e ) || isEditMode || isFormField( e.target ) ) return false;
+	if ( e.key === " " ) return !autoScrollActive && !autoScrollStarting;
+	return isSteadyRunning() && ( e.key === "ArrowUp" || e.key === "ArrowDown" );
+}
+
 document.addEventListener( "keydown", ( e ) => {
-	if ( SCROLL_KEYS.has( e.key ) && !isMenuChord( e ) ) noteManualScroll();
+	if ( SCROLL_KEYS.has( e.key ) && !isMenuChord( e ) && !isSteadyControlKey( e ) ) noteManualScroll();
 }, true );
 
 function scrollPreviewToCursorLine() {
@@ -197,6 +234,7 @@ function showPreview() {
 
 function enterEditMode() {
 	if ( isEditMode ) return;
+	stopSteadySession();
 	if ( autoScrollActive || autoScrollStarting ) {
 		stopAutoScrollSession();
 	}
@@ -259,6 +297,7 @@ function toggleEditMode() {
 		}
 		showPreview();
 	} else if ( editorView ) {
+		stopSteadySession();
 		if ( autoScrollActive || autoScrollStarting ) {
 			stopAutoScrollSession();
 		}
@@ -320,6 +359,10 @@ window.electron.onNewFile( () => {
 		const discard = confirm( "You have unsaved changes. Discard and create a new file?" );
 		if ( !discard ) return;
 	}
+	stopSteadySession();
+	if ( autoScrollActive || autoScrollStarting ) {
+		stopAutoScrollSession();
+	}
 	isNewFile = true;
 	isEditMode = true;
 	window.electron.pauseWatcher();
@@ -369,8 +412,16 @@ document.addEventListener( "keydown", ( event ) => {
 	if ( isEditMode ) return;
 	// Don't preventDefault: on Windows/Linux that would swallow the menu accelerator.
 	if ( isMenuChord( event ) ) return;
+	if ( isFormField( event.target ) ) return;
 
-	if ( ( event.key === "ArrowDown" || event.key === "ArrowUp" ) && !( ( event.metaKey || event.ctrlKey ) && event.shiftKey ) ) {
+	if ( isSteadyControlKey( event ) ) {
+		event.preventDefault();
+		if ( event.key === " " ) {
+			toggleSteadySession();
+		} else {
+			adjustSteadyWpm( event.key === "ArrowUp" ? "up" : "down" );
+		}
+	} else if ( ( event.key === "ArrowDown" || event.key === "ArrowUp" ) && !( ( event.metaKey || event.ctrlKey ) && event.shiftKey ) ) {
 		// Allow default scroll behavior, but track it
 		previewManuallyScrolled = true;
 	} else if ( event.key === "ArrowRight" ) {
@@ -464,6 +515,7 @@ window.electron.onContent( ( content ) => {
 		window.electron.requestRawMarkdown();
 	}
 	// Reloaded HTML invalidates the word index; stop auto-scroll if active.
+	stopSteadySession();
 	if ( autoScrollActive ) {
 		stopAutoScrollSession();
 	}
@@ -494,6 +546,7 @@ async function startAutoScrollSession() {
 		alert( "Exit the editor before starting auto-scroll." );
 		return;
 	}
+	stopSteadySession();
 	autoScrollStarting = true;
 	pendingDeepgramKey = null;
 	setIndicator( "Connecting…", "connecting" );
@@ -566,6 +619,7 @@ function toggleAutoScrollSession() {
 
 if ( autoScrollIndicator ) {
 	autoScrollIndicator.addEventListener( "click", () => {
+		stopSteadySession();
 		stopAutoScrollSession();
 	} );
 }
@@ -659,6 +713,8 @@ function showTransientHint( text, durationMs ) {
 			setIndicator( "Listening" );
 		} else if ( autoScrollStarting ) {
 			setIndicator( "Connecting…", "connecting" );
+		} else if ( isSteadyRunning() ) {
+			setIndicator( steadyIndicatorText() );
 		} else {
 			setIndicator( null );
 		}
@@ -688,6 +744,82 @@ window.electron.onAutoScrollSpeed( ( value ) => {
 } );
 
 window.electron.onMenuAdjustAutoScrollSpeed( adjustAutoScrollSpeed );
+
+// --- Steady scroll (fixed words per minute) ---
+
+const END_OF_SCRIPT_HINT_MS = 2000;
+
+function steadyIndicatorText() {
+	return `Scrolling · ${ getWpm() } wpm`;
+}
+
+function startSteadySession() {
+	if ( isSteadyRunning() ) return;
+	if ( isEditMode ) {
+		alert( "Exit the editor before starting steady scroll." );
+		return;
+	}
+	if ( autoScrollActive || autoScrollStarting ) {
+		stopAutoScrollSession();
+	}
+	startSteadyScroll( {
+		el: md,
+		wordsPerMinute: getWpm(),
+		onFinished: () => {
+			setIndicator( null );
+			showTransientHint( "End of script", END_OF_SCRIPT_HINT_MS );
+		}
+	} );
+	setIndicator( steadyIndicatorText() );
+}
+
+function stopSteadySession() {
+	if ( !isSteadyRunning() ) return;
+	stopSteadyScroll();
+	setIndicator( null );
+}
+
+function toggleSteadySession() {
+	if ( isSteadyRunning() ) {
+		stopSteadySession();
+	} else {
+		startSteadySession();
+	}
+}
+
+function applySteadyWpm( value, save = true ) {
+	setWpm( value );
+	if ( save ) {
+		window.electron.saveSteadyScrollWpm( getWpm() );
+	}
+}
+
+function adjustSteadyWpm( action ) {
+	if ( action === "up" ) {
+		applySteadyWpm( getWpm() + WPM_STEP );
+	} else if ( action === "down" ) {
+		applySteadyWpm( getWpm() - WPM_STEP );
+	} else if ( action === "reset" ) {
+		applySteadyWpm( WPM_DEFAULT );
+	} else {
+		return;
+	}
+	if ( isSteadyRunning() ) {
+		setIndicator( steadyIndicatorText() );
+	} else {
+		showTransientHint( `Steady scroll ${ getWpm() } wpm`, SPEED_HINT_MS );
+	}
+}
+
+window.addEventListener( "resize", () => {
+	if ( isSteadyRunning() ) recalculateSteady();
+} );
+
+window.electron.onSteadyScrollWpm( ( value ) => {
+	applySteadyWpm( value, false );
+} );
+window.electron.onToggleSteadyScroll( toggleSteadySession );
+window.electron.onMenuAdjustSteadyWpm( adjustSteadyWpm );
 
 // --- Reading line ---
 

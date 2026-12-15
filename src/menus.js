@@ -88,6 +88,34 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 			{ role: "selectAll" }
 		] },
 		{ label: "Script", submenu: [
+			// Space and Up/Down also control steady scroll; they're handled in the
+			// renderer because bare-key menu accelerators would capture typing.
+			{
+				label: "Toggle Steady Scroll",
+				accelerator: "CmdOrCtrl+Shift+Space",
+				click: () => {
+					browserWindow.webContents.send( "toggleSteadyScroll" );
+				}
+			},
+			{
+				label: "Increase Steady Scroll Speed",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustSteadyWpm", "up" );
+				}
+			},
+			{
+				label: "Decrease Steady Scroll Speed",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustSteadyWpm", "down" );
+				}
+			},
+			{
+				label: "Reset Steady Scroll Speed",
+				click: () => {
+					browserWindow.webContents.send( "menuAdjustSteadyWpm", "reset" );
+				}
+			},
+			{ type: "separator" },
 			{
 				label: "Toggle Auto-scroll",
 				accelerator: "CmdOrCtrl+Shift+L",

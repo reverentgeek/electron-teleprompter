@@ -20,7 +20,8 @@ const defaultConfig = {
 	deepgramApiKey: null,
 	autoScrollSpeed: 1,
 	audioDeviceId: null,
-	readingLine: 0.33
+	readingLine: 0.33,
+	steadyScrollWpm: 140
 };
 
 const stateManager = stateFactory( defaultConfig );
@@ -34,6 +35,7 @@ let currentDeepgramApiKey = null;
 let currentAutoScrollSpeed = defaultConfig.autoScrollSpeed;
 let currentAudioDeviceId = null;
 let currentReadingLine = defaultConfig.readingLine;
+let currentSteadyScrollWpm = defaultConfig.steadyScrollWpm;
 let recentFiles = [];
 let currentFilePath = null;
 let hasUnsavedChanges = false;
@@ -60,7 +62,8 @@ const saveState = async ( win ) => {
 		deepgramApiKey: currentDeepgramApiKey,
 		autoScrollSpeed: currentAutoScrollSpeed,
 		audioDeviceId: currentAudioDeviceId,
-		readingLine: currentReadingLine
+		readingLine: currentReadingLine,
+		steadyScrollWpm: currentSteadyScrollWpm
 	} );
 };
 
@@ -91,6 +94,7 @@ const createWindow = ( state ) => {
 		win.webContents.send( "mirrored", state.mirrored || false );
 		win.webContents.send( "autoScrollSpeed", state.autoScrollSpeed ?? defaultConfig.autoScrollSpeed );
 		win.webContents.send( "readingLine", state.readingLine ?? defaultConfig.readingLine );
+		win.webContents.send( "steadyScrollWpm", state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm );
 	} );
 
 	win.on( "close", async ( event ) => {
@@ -183,6 +187,7 @@ app.whenReady().then( async () => {
 	currentAutoScrollSpeed = state.autoScrollSpeed ?? defaultConfig.autoScrollSpeed;
 	currentAudioDeviceId = state.audioDeviceId || null;
 	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
+	currentSteadyScrollWpm = state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm;
 
 	ipcMain.on( "fontSize", ( _event, size ) => {
 		currentFontSize = size;
@@ -205,6 +210,12 @@ app.whenReady().then( async () => {
 	ipcMain.on( "readingLine", ( _event, value ) => {
 		if ( Number.isFinite( value ) ) {
 			currentReadingLine = value;
+		}
+	} );
+
+	ipcMain.on( "steadyScrollWpm", ( _event, value ) => {
+		if ( Number.isFinite( value ) ) {
+			currentSteadyScrollWpm = value;
 		}
 	} );
 
