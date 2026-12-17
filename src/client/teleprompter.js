@@ -710,6 +710,9 @@ const googleDocInput = document.getElementById( "google-doc-input" );
 const googleDocError = document.getElementById( "google-doc-error" );
 const googleDocOpenBtn = document.getElementById( "google-doc-open" );
 const googleDocCancelBtn = document.getElementById( "google-doc-cancel" );
+// Each open gets a number; the result for it carries the same number.
+let googleDocRequest = 0;
+let googleDocPending = null;
 const NOTICE_MS = 3000;
 
 function setGoogleDocError( message ) {
@@ -745,13 +748,16 @@ googleDocOpenBtn.addEventListener( "click", () => {
 	if ( !link ) return;
 	setGoogleDocError( null );
 	setGoogleDocBusy( true );
-	window.electron.openGoogleDoc( link );
+	googleDocRequest++;
+	googleDocPending = googleDocRequest;
+	window.electron.openGoogleDoc( link, googleDocRequest );
 } );
 
 function cancelGoogleDocModal() {
 	// A download may still be running; tell main not to open it.
-	if ( googleDocOpenBtn.disabled ) {
+	if ( googleDocPending ) {
 		window.electron.cancelGoogleDoc();
+		googleDocPending = null;
 	}
 	hideGoogleDocModal();
 }
@@ -775,8 +781,10 @@ document.addEventListener( "keydown", ( e ) => {
 window.electron.onShowGoogleDocDialog( showGoogleDocModal );
 
 window.electron.onGoogleDocResult( ( result ) => {
-	// Ignore a result that arrives after the dialog was cancelled.
-	if ( googleDocModal.classList.contains( "hidden" ) ) return;
+	// Ignore the result of an open that was cancelled, which can arrive
+	// after a newer one has started.
+	if ( result.request !== googleDocPending ) return;
+	googleDocPending = null;
 	if ( result.ok || result.cancelled ) {
 		hideGoogleDocModal();
 	} else {

@@ -3,7 +3,7 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld( "electron", {
 	onContent: callback => ipcRenderer.on( "content", ( _event, content ) => callback( content ) ),
 	onNotice: callback => ipcRenderer.on( "notice", ( _event, text ) => callback( text ) ),
-	openGoogleDoc: link => ipcRenderer.send( "openGoogleDoc", link ),
+	openGoogleDoc: ( link, request ) => ipcRenderer.send( "openGoogleDoc", link, request ),
 	reloadGoogleDoc: () => ipcRenderer.send( "reloadGoogleDoc" ),
 	cancelGoogleDoc: () => ipcRenderer.send( "cancelGoogleDoc" ),
 	onGoogleDocResult: callback => ipcRenderer.on( "googleDocResult", ( _event, result ) => callback( result ) ),

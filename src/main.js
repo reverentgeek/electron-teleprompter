@@ -148,8 +148,11 @@ const createWindow = ( state ) => {
 		} );
 	}
 
+	// Returns the converted script, or null when it wasn't opened. Opening
+	// another script, or cancelling a Google Doc open, while this one is still
+	// converting supersedes it.
 	async function openScriptFile( scriptFile, { quiet = false } = {} ) {
-		openGeneration++;
+		const generation = ++openGeneration;
 		if ( hasUnsavedChanges ) {
 			const result = await dialog.showMessageBox( win, {
 				type: "warning",
@@ -171,9 +174,13 @@ const createWindow = ( state ) => {
 		}
 
 		const md = await readAndConvertScript( scriptFile );
+		const fromGoogleDoc = md && !!( await googleDocs.sourceOf( scriptFile ) );
+		// Converting can keep the main process busy; let a cancel sent
+		// meanwhile arrive before checking for one.
+		await new Promise( resolve => setImmediate( resolve ) );
+		if ( generation !== openGeneration ) return null;
 		if ( md ) {
 			currentFilePath = scriptFile;
-			const fromGoogleDoc = !!( await googleDocs.sourceOf( scriptFile ) );
 			win.webContents.send( "scriptFile", scriptFile, isEditableFile( scriptFile ), fromGoogleDoc );
 			win.webContents.send( "content", md );
 			addRecentFile( scriptFile );
@@ -259,20 +266,20 @@ app.whenReady().then( async () => {
 
 	const { win, openScriptFile, watchScriptFile, refreshGoogleDoc } = createWindow( state );
 
-	ipcMain.on( "openGoogleDoc", async ( _event, link ) => {
+	// `request` is the dialog's own number for this open, echoed in the
+	// result so the dialog can ignore results from earlier, cancelled opens.
+	ipcMain.on( "openGoogleDoc", async ( _event, link, request ) => {
 		const generation = openGeneration;
+		const reply = result => win.webContents.send( "googleDocResult", { request, ...result } );
 		try {
 			const { file } = await googleDocs.open( link );
-			if ( generation !== openGeneration ) {
-				// Cancelled, or another script was opened while downloading.
-				win.webContents.send( "googleDocResult", { ok: false, cancelled: true } );
-				return;
-			}
-			await openScriptFile( file );
-			win.webContents.send( "googleDocResult", { ok: true } );
+			// Cancelled, or another script was opened while downloading.
+			// openScriptFile() itself notices a cancel while it converts.
+			const opened = generation === openGeneration && await openScriptFile( file );
+			reply( opened ? { ok: true } : { ok: false, cancelled: true } );
 		} catch ( err ) {
 			console.log( "Google Docs:", err.message );
-			win.webContents.send( "googleDocResult", { ok: false, message: err.message } );
+			reply( { ok: false, message: err.message } );
 		}
 	} );
 

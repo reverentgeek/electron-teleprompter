@@ -2,6 +2,7 @@
 // MIT License, Copyright (c) 2026 Joanne Lockwood, SEE Change Happen Ltd.
 
 import { net } from "electron";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import mammoth from "mammoth";
@@ -117,9 +118,15 @@ export function createGoogleDocs( { dir } ) {
 			throw new GoogleDocError( "unreadable" );
 		}
 		await fs.mkdir( path.dirname( file ), { recursive: true } );
-		const temp = `${ file }.download`;
-		await fs.writeFile( temp, bytes );
-		await fs.rename( temp, file );
+		// A temp file of its own, as two fetches of the same doc can overlap.
+		const temp = `${ file }.${ randomUUID() }.download`;
+		try {
+			await fs.writeFile( temp, bytes );
+			await fs.rename( temp, file );
+		} catch ( err ) {
+			await fs.rm( temp, { force: true } );
+			throw err;
+		}
 		return true;
 	}
 
