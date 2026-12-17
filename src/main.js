@@ -271,7 +271,10 @@ app.whenReady().then( async () => {
 				detail: "Scripts are saved as markdown. Choose a name ending in .md."
 			} );
 			win.webContents.send( "saveResult", false, null );
-		} else if ( !result.canceled && result.filePath ) {
+		} else if ( result.canceled || !result.filePath ) {
+			// Let the renderer clear its saving state (and any pending close).
+			win.webContents.send( "saveResult", false, null );
+		} else {
 			try {
 				await fs.writeFile( result.filePath, content, { encoding: "utf-8" } );
 				currentFilePath = result.filePath;

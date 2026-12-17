@@ -387,7 +387,11 @@ window.electron.onSaveResult( ( success, filePath ) => {
 	}
 	if ( pendingSaveAndClose ) {
 		pendingSaveAndClose = false;
-		window.electron.saveAndClose();
+		// Only close once the work is safely on disk; a cancelled or refused
+		// save leaves the window open with the edits intact.
+		if ( success ) {
+			window.electron.saveAndClose();
+		}
 	}
 } );
 
@@ -419,7 +423,8 @@ window.electron.onMenuSave( () => {
 } );
 
 window.electron.onMenuSaveAs( () => {
-	if ( editorView ) {
+	// A stale editor holds a previous file's discarded text; don't save it.
+	if ( editorView && !editorStale ) {
 		saveEditorContentAs();
 	}
 } );
