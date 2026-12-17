@@ -21,7 +21,9 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 `src/client/editor-bundle.js` is an esbuild IIFE (`window.EditorModule`) built from `src/client/editor.js`. It is **gitignored and regenerated** on `npm start`/`npm run build` — never edit or commit it.
 
-**Data flow for opening a file:** Menu or recent file click → `openScriptFile()` → `readAndConvertMarkdown()` (reads file, converts via showdown, injects `<a name="N">` anchors before H2s, appends scroll padding) → sends HTML over IPC → renderer updates `#md` innerHTML.
+**Data flow for opening a file:** Menu or recent file click → `openScriptFile()` → `readAndConvertScript()` in `src/utils/content.js` (picks a converter by extension: showdown for markdown/text/HTML, mammoth for `.docx`, `src/utils/pdf.js` for `.pdf`, `src/utils/rtf.js` for `.rtf`; then injects `<a name="N">` anchors before H2s and appends scroll padding) → sends HTML over IPC → renderer updates `#md` innerHTML.
+
+**Imported files:** `.docx`, `.pdf` and `.rtf` are read-only (`isEditableFile()`). Main sends `scriptFile` (path, editable) on open; the renderer refuses Cmd+E for them, and main's `saveFile` falls back to Save As so editor text can never overwrite one.
 
 **Editor mode:** `Cmd+E` enters edit mode → pauses file watcher → requests raw markdown via IPC → shows CodeMirror editor with opaque dark background. `Cmd+S` saves, `Cmd+Shift+S` saves as. Cancel/toggle returns to preview mode (prompts if dirty). On close with unsaved changes, native dialog offers Save/Don't Save/Cancel.
 

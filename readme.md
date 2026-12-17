@@ -6,6 +6,7 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 
 - Translucent overlay — see through the script to your presentation or video call
 - Built-in markdown editor with syntax highlighting
+- Opens Word (`.docx`), PDF, and RTF files as well as markdown, text, and HTML
 - Steady scroll — glide the script at a set words-per-minute pace, no microphone needed
 - Voice-driven auto-scroll — speak your script and the prompter follows you, powered by [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
@@ -21,6 +22,12 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 The Electron Teleprompter app can load any markdown and/or HTML syntax and display that as a translucent overlay on the screen. In this way you can load a script and still see your presentation, video conferencing, or any other applications through the script.
 
 Use the File -> Open menu (or keyboard shortcut) to open a text file that contains markdown or HTML as a script.
+
+### Word, PDF, and RTF scripts
+
+You can also open a script written in Word (`.docx`), saved as a PDF, or saved as RTF (from TextEdit or WordPad, for example). Bold, italic, and paragraphs come through. In a Word document, text styled as Heading 2 becomes a navigation point, the same as `##` in markdown. A PDF's headings are guessed from larger text. A PDF has to contain real text: a scanned image won't work.
+
+These files open read-only. Edit them in the app you wrote them in, and the teleprompter reloads them when you save. To edit one in the built-in editor instead, use `Cmd/Ctrl+N`, paste the text, and save it as a markdown file.
 
 ### What is Markdown?
 
@@ -128,7 +135,7 @@ A few notes:
 | Shortcut              | Action                        |
 | --------------------- | ----------------------------- |
 | `Cmd/Ctrl+N`          | New file                      |
-| `Cmd/Ctrl+O`          | Open a markdown/text file     |
+| `Cmd/Ctrl+O`          | Open a script file            |
 | `Cmd/Ctrl+E`          | Toggle editor / preview       |
 | `Cmd/Ctrl+S`          | Save (in editor mode)         |
 | `Cmd/Ctrl+Shift+S`    | Save As (in editor mode)      |

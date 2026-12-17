@@ -1,5 +1,6 @@
 import { Menu, dialog } from "electron";
 import path from "node:path";
+import { SCRIPT_EXTENSIONS } from "./utils/content.js";
 
 export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 	const isMac = process.platform === "darwin";
@@ -37,7 +38,7 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 					const results = await dialog.showOpenDialog( browserWindow, {
 						properties: [ "openFile" ],
 						filters: [
-							{ name: "Markdown", extensions: [ "md", "txt" ] },
+							{ name: "Scripts", extensions: SCRIPT_EXTENSIONS },
 							{ name: "All Files", extensions: [ "*" ] }
 						]
 					} );

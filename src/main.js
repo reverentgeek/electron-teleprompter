@@ -3,7 +3,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import chokidar from "chokidar";
 import stateFactory from "./utils/state.js";
-import { convertMarkdown, readAndConvertMarkdown, readRawMarkdown } from "./utils/content.js";
+import { convertMarkdown, isEditableFile, readAndConvertScript, readRawMarkdown } from "./utils/content.js";
 import { buildMenus } from "./menus.js";
 
 const __dirname = import.meta.dirname; // eslint-disable-line n/no-unsupported-features/node-builtins
@@ -134,12 +134,15 @@ const createWindow = ( state ) => {
 		watcher = chokidar.watch( scriptFile );
 		watcher.on( "change", async () => {
 			if ( watcherPaused ) return;
-			const md = await readAndConvertMarkdown( scriptFile );
-			win.webContents.send( "content", md );
+			const md = await readAndConvertScript( scriptFile );
+			// The file can be mid-write (Word saves in steps); keep the last good copy.
+			if ( md ) {
+				win.webContents.send( "content", md );
+			}
 		} );
 	}
 
-	async function openScriptFile( scriptFile ) {
+	async function openScriptFile( scriptFile, { quiet = false } = {} ) {
 		if ( hasUnsavedChanges ) {
 			const result = await dialog.showMessageBox( win, {
 				type: "warning",
@@ -160,13 +163,20 @@ const createWindow = ( state ) => {
 			hasUnsavedChanges = false;
 		}
 
-		const md = await readAndConvertMarkdown( scriptFile );
+		const md = await readAndConvertScript( scriptFile );
 		if ( md ) {
 			currentFilePath = scriptFile;
+			win.webContents.send( "scriptFile", scriptFile, isEditableFile( scriptFile ) );
 			win.webContents.send( "content", md );
 			addRecentFile( scriptFile );
 			watchScriptFile( scriptFile );
 			buildMenus( win, openScriptFile, recentFiles );
+		} else if ( !quiet ) {
+			dialog.showMessageBox( win, {
+				type: "error",
+				message: `Couldn't open ${ path.basename( scriptFile ) }.`,
+				detail: "The file may be missing, damaged, or in a format the teleprompter can't read."
+			} );
 		}
 		return md;
 	}
@@ -174,7 +184,7 @@ const createWindow = ( state ) => {
 	moduleOpenScriptFile = openScriptFile;
 	buildMenus( win, openScriptFile, recentFiles );
 
-	return { win, openScriptFile };
+	return { win, openScriptFile, watchScriptFile };
 };
 
 app.whenReady().then( async () => {
@@ -219,7 +229,7 @@ app.whenReady().then( async () => {
 		}
 	} );
 
-	const { win, openScriptFile } = createWindow( state );
+	const { win, openScriptFile, watchScriptFile } = createWindow( state );
 
 	ipcMain.on( "resizeWindow", ( _event, width, height ) => {
 		win.setSize( width, height, false );
@@ -227,17 +237,27 @@ app.whenReady().then( async () => {
 
 	// Editor IPC handlers
 	ipcMain.on( "requestRawMarkdown", async () => {
-		if ( currentFilePath ) {
-			const raw = await readRawMarkdown( currentFilePath );
-			win.webContents.send( "rawMarkdown", raw, currentFilePath );
+		if ( !currentFilePath ) {
+			win.webContents.send( "rawMarkdown", "", null, true );
+		} else if ( !isEditableFile( currentFilePath ) ) {
+			win.webContents.send( "rawMarkdown", null, currentFilePath, false );
 		} else {
-			win.webContents.send( "rawMarkdown", "", null );
+			const raw = await readRawMarkdown( currentFilePath );
+			win.webContents.send( "rawMarkdown", raw, currentFilePath, true );
 		}
 	} );
 
+	// Imported files (.docx, .pdf, ...) are saved as a new markdown file.
+	function defaultSavePath() {
+		if ( !currentFilePath ) return "untitled.md";
+		if ( isEditableFile( currentFilePath ) ) return currentFilePath;
+		const { dir, name } = path.parse( currentFilePath );
+		return path.join( dir, `${ name }.md` );
+	}
+
 	async function saveFileAs( content ) {
 		const result = await dialog.showSaveDialog( win, {
-			defaultPath: currentFilePath || "untitled.md",
+			defaultPath: defaultSavePath(),
 			filters: [
 				{ name: "Markdown", extensions: [ "md", "txt" ] },
 				{ name: "All Files", extensions: [ "*" ] }
@@ -250,7 +270,12 @@ app.whenReady().then( async () => {
 				hasUnsavedChanges = false;
 				addRecentFile( result.filePath );
 				buildMenus( win, moduleOpenScriptFile, recentFiles );
-				const md = await readAndConvertMarkdown( result.filePath );
+				// Watch the new file, keeping the watcher paused if the editor is open.
+				const wasPaused = watcherPaused;
+				await watchScriptFile( result.filePath );
+				watcherPaused = wasPaused;
+				win.webContents.send( "scriptFile", result.filePath, isEditableFile( result.filePath ) );
+				const md = await readAndConvertScript( result.filePath );
 				win.webContents.send( "content", md );
 				win.webContents.send( "saveResult", true, result.filePath );
 			} catch ( err ) {
@@ -261,11 +286,12 @@ app.whenReady().then( async () => {
 	}
 
 	ipcMain.on( "saveFile", async ( _event, content ) => {
-		if ( currentFilePath ) {
+		// Never write editor text over an imported .docx, .pdf, etc.
+		if ( currentFilePath && isEditableFile( currentFilePath ) ) {
 			try {
 				await fs.writeFile( currentFilePath, content, { encoding: "utf-8" } );
 				hasUnsavedChanges = false;
-				const md = await readAndConvertMarkdown( currentFilePath );
+				const md = await readAndConvertScript( currentFilePath );
 				win.webContents.send( "content", md );
 				win.webContents.send( "saveResult", true, currentFilePath );
 			} catch ( err ) {
@@ -300,7 +326,7 @@ app.whenReady().then( async () => {
 
 	ipcMain.on( "reloadContent", async () => {
 		if ( currentFilePath ) {
-			const md = await readAndConvertMarkdown( currentFilePath );
+			const md = await readAndConvertScript( currentFilePath );
 			if ( md ) {
 				win.webContents.send( "content", md );
 			}
@@ -340,7 +366,7 @@ app.whenReady().then( async () => {
 	// Auto-load most recent file on startup
 	if ( recentFiles.length > 0 ) {
 		win.webContents.on( "did-finish-load", () => {
-			openScriptFile( recentFiles[0] );
+			openScriptFile( recentFiles[0], { quiet: true } );
 		} );
 	}
 } );

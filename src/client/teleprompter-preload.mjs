@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld( "electron", {
 	onContent: callback => ipcRenderer.on( "content", ( _event, content ) => callback( content ) ),
+	onScriptFile: callback => ipcRenderer.on( "scriptFile", ( _event, filePath, editable ) => callback( filePath, editable ) ),
 	onFontSize: callback => ipcRenderer.on( "fontSize", ( _event, size ) => callback( size ) ),
 	saveFontSize: size => ipcRenderer.send( "fontSize", size ),
 	onMirrored: callback => ipcRenderer.on( "mirrored", ( _event, value ) => callback( value ) ),
@@ -16,7 +17,7 @@ contextBridge.exposeInMainWorld( "electron", {
 
 	// Editor IPC
 	requestRawMarkdown: () => ipcRenderer.send( "requestRawMarkdown" ),
-	onRawMarkdown: callback => ipcRenderer.on( "rawMarkdown", ( _event, content, filePath ) => callback( content, filePath ) ),
+	onRawMarkdown: callback => ipcRenderer.on( "rawMarkdown", ( _event, content, filePath, editable ) => callback( content, filePath, editable ) ),
 	saveFile: content => ipcRenderer.send( "saveFile", content ),
 	saveFileAs: content => ipcRenderer.send( "saveFileAs", content ),
 	onSaveResult: callback => ipcRenderer.on( "saveResult", ( _event, success, filePath ) => callback( success, filePath ) ),

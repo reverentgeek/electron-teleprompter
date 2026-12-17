@@ -93,6 +93,11 @@ let isLoadingContent = false;
 let isNewFile = false;
 let isSaving = false;
 let editorView = null;
+// Imported files (.docx, .pdf, .rtf) can't be edited in the markdown editor.
+let currentFileEditable = true;
+// Set when another file is opened while the editor is hidden, so the next
+// Cmd+E loads the new file instead of showing the previous file's text.
+let editorStale = false;
 let previewManuallyScrolled = false;
 let pendingScrollToCursor = false;
 let savedScrollY = 0;
@@ -232,8 +237,15 @@ function showPreview() {
 	document.body.style.overflow = "";
 }
 
+const IMPORTED_FILE_HINT = "Edit this file in its own app; changes reload here automatically";
+const IMPORTED_FILE_HINT_MS = 3500;
+
 function enterEditMode() {
 	if ( isEditMode ) return;
+	if ( !currentFileEditable ) {
+		showTransientHint( IMPORTED_FILE_HINT, IMPORTED_FILE_HINT_MS );
+		return;
+	}
 	stopSteadySession();
 	if ( autoScrollActive || autoScrollStarting ) {
 		stopAutoScrollSession();
@@ -269,9 +281,30 @@ function loadEditorContent( content, filePath ) {
 	editorView.focus();
 }
 
-window.electron.onRawMarkdown( ( content, filePath ) => {
+window.electron.onRawMarkdown( ( content, filePath, editable ) => {
 	if ( !isEditMode ) return;
+	if ( editable === false ) {
+		// An imported file was opened while the editor was showing.
+		currentFileEditable = false;
+		isEditMode = false;
+		isNewFile = false;
+		editorStale = true;
+		showPreview();
+		setDirty( false );
+		window.electron.resumeWatcher();
+		showTransientHint( IMPORTED_FILE_HINT, IMPORTED_FILE_HINT_MS );
+		return;
+	}
+	editorStale = false;
 	loadEditorContent( content, filePath );
+} );
+
+window.electron.onScriptFile( ( _filePath, editable ) => {
+	currentFileEditable = editable;
+	if ( !isEditMode ) {
+		editorStale = true;
+		isNewFile = false;
+	}
 } );
 
 function discardAndExitEditor() {
@@ -296,7 +329,7 @@ function toggleEditMode() {
 			window.electron.previewMarkdown( content );
 		}
 		showPreview();
-	} else if ( editorView ) {
+	} else if ( editorView && !editorStale && ( currentFileEditable || isNewFile ) ) {
 		stopSteadySession();
 		if ( autoScrollActive || autoScrollStarting ) {
 			stopAutoScrollSession();
@@ -365,6 +398,7 @@ window.electron.onNewFile( () => {
 	}
 	isNewFile = true;
 	isEditMode = true;
+	editorStale = false;
 	window.electron.pauseWatcher();
 	loadEditorContent( "", null );
 } );
