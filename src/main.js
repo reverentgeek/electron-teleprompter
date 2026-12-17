@@ -26,6 +26,9 @@ const defaultConfig = {
 	readingLine: 0.33,
 	steadyScrollWpm: 140,
 	alwaysOnTop: false,
+	// Reading aids (View menu).
+	sentenceHighlight: false,
+	focusBand: "off", // "off", "light", "medium" or "strong"
 	// "local" (on this computer) or "deepgram" (online, needs an API key).
 	// Unset means: Deepgram if a key is saved, otherwise local.
 	speechEngine: null
@@ -49,6 +52,10 @@ let currentReadingLine = defaultConfig.readingLine;
 let currentSteadyScrollWpm = defaultConfig.steadyScrollWpm;
 let currentSpeechEngine = "local";
 let currentAlwaysOnTop = defaultConfig.alwaysOnTop;
+let currentSentenceHighlight = defaultConfig.sentenceHighlight;
+let currentFocusBand = defaultConfig.focusBand;
+const FOCUS_BAND_LEVELS = new Set( [ "off", "light", "medium", "strong" ] );
+const displayOptions = () => ( { sentenceHighlight: currentSentenceHighlight, focusBand: currentFocusBand } );
 // Not saved: the app always starts with the window taking clicks.
 let clickThrough = false;
 const CLICK_THROUGH_SHORTCUT = "CommandOrControl+Shift+X";
@@ -84,7 +91,9 @@ const saveState = async ( win ) => {
 		readingLine: currentReadingLine,
 		steadyScrollWpm: currentSteadyScrollWpm,
 		speechEngine: currentSpeechEngine,
-		alwaysOnTop: currentAlwaysOnTop
+		alwaysOnTop: currentAlwaysOnTop,
+		sentenceHighlight: currentSentenceHighlight,
+		focusBand: currentFocusBand
 	} );
 };
 
@@ -122,6 +131,7 @@ const createWindow = ( state ) => {
 		win.webContents.send( "autoScrollSpeed", state.autoScrollSpeed ?? defaultConfig.autoScrollSpeed );
 		win.webContents.send( "readingLine", state.readingLine ?? defaultConfig.readingLine );
 		win.webContents.send( "steadyScrollWpm", state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm );
+		win.webContents.send( "displayOptions", displayOptions() );
 	} );
 
 	win.on( "close", async ( event ) => {
@@ -272,6 +282,8 @@ app.whenReady().then( async () => {
 	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
 	currentSteadyScrollWpm = state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm;
 	currentAlwaysOnTop = state.alwaysOnTop ?? defaultConfig.alwaysOnTop;
+	currentSentenceHighlight = state.sentenceHighlight ?? defaultConfig.sentenceHighlight;
+	currentFocusBand = FOCUS_BAND_LEVELS.has( state.focusBand ) ? state.focusBand : defaultConfig.focusBand;
 	// Anyone already using Deepgram stays on it; everyone else starts on the
 	// on-device engine.
 	currentSpeechEngine = SPEECH_ENGINES.has( state.speechEngine )
@@ -319,6 +331,9 @@ app.whenReady().then( async () => {
 		clickThrough: () => clickThrough,
 		clickThroughShortcut: CLICK_THROUGH_SHORTCUT,
 		toggleClickThrough: () => toggleClickThrough(),
+		sentenceHighlight: () => currentSentenceHighlight,
+		focusBand: () => currentFocusBand,
+		setDisplayOptions: options => setDisplayOptions( options ),
 		displays: () => listDisplays(),
 		moveToDisplay: id => moveToDisplay( id )
 	} );
@@ -334,6 +349,15 @@ app.whenReady().then( async () => {
 	async function setAlwaysOnTop( value ) {
 		currentAlwaysOnTop = !!value;
 		win.setAlwaysOnTop( currentAlwaysOnTop );
+		await saveState( win );
+		buildMenus( win, openScriptFile, recentFiles );
+	}
+
+	// Reading aids: the renderer draws them; main keeps the settings.
+	async function setDisplayOptions( { sentenceHighlight, focusBand } ) {
+		if ( typeof sentenceHighlight === "boolean" ) currentSentenceHighlight = sentenceHighlight;
+		if ( FOCUS_BAND_LEVELS.has( focusBand ) ) currentFocusBand = focusBand;
+		win.webContents.send( "displayOptions", displayOptions() );
 		await saveState( win );
 		buildMenus( win, openScriptFile, recentFiles );
 	}

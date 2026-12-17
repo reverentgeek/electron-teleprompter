@@ -11,6 +11,7 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 - Steady scroll — glide the script at a set words-per-minute pace, no microphone needed
 - Voice-driven auto-scroll — speak your script and the prompter follows you, using speech recognition on your computer (no internet needed) or [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
+- Reading aids — highlight the sentence you're on, and a focus band that fades text away from the reading line (View > Highlight Current Sentence, View > Focus Band)
 - Adjustable background opacity
 - Font size is persisted across sessions
 - Mirror/flip mode — for physical teleprompter setups with beam splitters

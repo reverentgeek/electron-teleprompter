@@ -16,6 +16,12 @@ body {
 	-webkit-app-region: no-drag;
 }
 
+/* The sentence being read (sentence-highlight.js): a soft band, so the
+   text keeps its colour. */
+::highlight(current-sentence) {
+	background-color: rgba(255, 214, 102, 0.2);
+}
+
 body.click-through .content {
 	-webkit-app-region: no-drag;
 }

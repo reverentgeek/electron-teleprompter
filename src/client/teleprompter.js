@@ -25,6 +25,14 @@ import {
 	WPM_DEFAULT,
 	WPM_STEP
 } from "./steady-scroll.js";
+import {
+	indexSentences,
+	setSentenceHighlight,
+	clearSentence,
+	showSentenceAt,
+	showSentenceAtReadingLine
+} from "./sentence-highlight.js";
+import { setFocusBand, updateFocusBand, moveFocusBand } from "./focus-band.js";
 
 let scriptIndex = 0;
 const md = document.getElementById( "md" );
@@ -41,6 +49,7 @@ function setFontSize( size, save = true ) {
 	if ( isSteadyRunning() ) {
 		requestAnimationFrame( recalculateSteady );
 	}
+	requestAnimationFrame( refreshReadingAids );
 	if ( save ) {
 		window.electron.saveFontSize( fontSize );
 	}
@@ -233,6 +242,7 @@ function showEditor() {
 	if ( resizeHandle ) resizeHandle.classList.add( "hidden" );
 	document.body.style.backgroundColor = "#282c34";
 	document.body.style.overflow = "hidden";
+	refreshReadingAids();
 }
 
 function showPreview() {
@@ -241,6 +251,7 @@ function showPreview() {
 	if ( resizeHandle ) resizeHandle.classList.remove( "hidden" );
 	document.body.style.backgroundColor = `rgba(0, 0, 0, ${ opacity })`;
 	document.body.style.overflow = "";
+	requestAnimationFrame( refreshReadingAids );
 }
 
 const IMPORTED_FILE_HINT = "Edit this file in its own app; changes reload here automatically";
@@ -549,6 +560,8 @@ window.electron.onContent( ( content ) => {
 	if ( md ) {
 		md.innerHTML = content;
 		markStageDirections( md );
+		indexSentences( md );
+		requestAnimationFrame( refreshReadingAids );
 		if ( pendingScrollToCursor ) {
 			pendingScrollToCursor = false;
 			requestAnimationFrame( () => scrollPreviewToCursorLine() );
@@ -590,6 +603,8 @@ function setIndicator( text, variant ) {
 }
 
 function handleAutoScrollPosition( wordIdx, ranges ) {
+	// The words just heard end here, so the next thing to say is the word after.
+	showSentenceAt( wordIdx + 1 );
 	if ( Date.now() - lastManualScrollTs < MANUAL_SCROLL_GRACE_MS ) return;
 	scrollToWord( wordIdx, ranges );
 }
@@ -683,6 +698,8 @@ async function stopAutoScrollSession() {
 	autoScrollHandle = null;
 	clearTimeout( manualScrollSyncTimer );
 	setIndicator( null );
+	// The highlight goes back to following the reading line.
+	refreshReadingAids();
 	try {
 		await stopAutoScroll();
 	} catch ( err ) {
@@ -1060,6 +1077,37 @@ function adjustSteadyWpm( action ) {
 
 window.addEventListener( "resize", () => {
 	if ( isSteadyRunning() ) recalculateSteady();
+	refreshReadingAids();
+} );
+
+// --- Reading aids: sentence highlight and focus band (View menu) ---
+
+// Redraws both, after anything that moves text or the reading line.
+function refreshReadingAids() {
+	updateFocusBand( { hidden: isEditMode } );
+	if ( isEditMode ) {
+		clearSentence();
+	} else if ( !autoScrollActive ) {
+		// While listening, the voice position moves the highlight instead.
+		showSentenceAtReadingLine();
+	}
+}
+
+let sentenceFrame = 0;
+window.addEventListener( "scroll", () => {
+	if ( isEditMode ) return;
+	moveFocusBand();
+	if ( autoScrollActive || sentenceFrame ) return;
+	sentenceFrame = requestAnimationFrame( () => {
+		sentenceFrame = 0;
+		showSentenceAtReadingLine();
+	} );
+}, { passive: true } );
+
+window.electron.onDisplayOptions( ( { sentenceHighlight, focusBand } ) => {
+	setSentenceHighlight( sentenceHighlight );
+	setFocusBand( md, focusBand );
+	refreshReadingAids();
 } );
 
 window.electron.onSteadyScrollWpm( ( value ) => {
@@ -1076,6 +1124,7 @@ let readingLineMarkerTimer = null;
 
 function applyReadingLine( value, save = true ) {
 	setReadingLine( value );
+	refreshReadingAids();
 	if ( save ) {
 		window.electron.saveReadingLine( getReadingLine() );
 	}

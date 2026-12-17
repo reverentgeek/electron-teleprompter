@@ -13,6 +13,13 @@ export function setMenuOptions( options ) {
 export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 	const speechEngine = menuOptions.speechEngine?.() ?? "local";
 	const displays = menuOptions.displays?.() ?? [];
+	const focusBand = menuOptions.focusBand?.() ?? "off";
+	const focusBandItem = ( label, level ) => ( {
+		label,
+		type: "radio",
+		checked: focusBand === level,
+		click: () => menuOptions.setDisplayOptions?.( { focusBand: level } )
+	} );
 	const isMac = process.platform === "darwin";
 
 	const recentSubmenu = recentFiles.map( filePath => ( {
@@ -232,8 +239,24 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 				}
 			}
 		] },
-		// The standard View menu, plus window placement and behaviour.
+		// The standard View menu, plus reading aids and window placement.
 		{ label: "View", submenu: [
+			{
+				label: "Highlight Current Sentence",
+				type: "checkbox",
+				checked: menuOptions.sentenceHighlight?.() ?? false,
+				click: item => menuOptions.setDisplayOptions?.( { sentenceHighlight: item.checked } )
+			},
+			{
+				label: "Focus Band",
+				submenu: [
+					focusBandItem( "Off", "off" ),
+					focusBandItem( "Light", "light" ),
+					focusBandItem( "Medium", "medium" ),
+					focusBandItem( "Strong", "strong" )
+				]
+			},
+			{ type: "separator" },
 			{
 				label: "Always on Top",
 				type: "checkbox",
