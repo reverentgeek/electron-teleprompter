@@ -95,6 +95,7 @@ let isSaving = false;
 let editorView = null;
 // Imported files (.docx, .pdf, .rtf) can't be edited in the markdown editor.
 let currentFileEditable = true;
+let currentFileFromGoogleDoc = false;
 // Set when another file is opened while the editor is hidden, so the next
 // Cmd+E loads the new file instead of showing the previous file's text.
 let editorStale = false;
@@ -243,12 +244,14 @@ function showPreview() {
 }
 
 const IMPORTED_FILE_HINT = "Edit this file in its own app; changes reload here automatically";
+const GOOGLE_DOC_HINT = "Edit this script in Google Docs, then use File > Reload from Google Doc";
+const importedFileHint = () => ( currentFileFromGoogleDoc ? GOOGLE_DOC_HINT : IMPORTED_FILE_HINT );
 const IMPORTED_FILE_HINT_MS = 3500;
 
 function enterEditMode() {
 	if ( isEditMode ) return;
 	if ( !currentFileEditable ) {
-		showTransientHint( IMPORTED_FILE_HINT, IMPORTED_FILE_HINT_MS );
+		showTransientHint( importedFileHint(), IMPORTED_FILE_HINT_MS );
 		return;
 	}
 	stopSteadySession();
@@ -297,15 +300,16 @@ window.electron.onRawMarkdown( ( content, filePath, editable ) => {
 		showPreview();
 		setDirty( false );
 		window.electron.resumeWatcher();
-		showTransientHint( IMPORTED_FILE_HINT, IMPORTED_FILE_HINT_MS );
+		showTransientHint( importedFileHint(), IMPORTED_FILE_HINT_MS );
 		return;
 	}
 	editorStale = false;
 	loadEditorContent( content, filePath );
 } );
 
-window.electron.onScriptFile( ( _filePath, editable ) => {
+window.electron.onScriptFile( ( _filePath, editable, fromGoogleDoc ) => {
 	currentFileEditable = editable;
+	currentFileFromGoogleDoc = !!fromGoogleDoc;
 	if ( !isEditMode ) {
 		// Main already asked about unsaved edits before opening, so the hidden
 		// editor's text is discarded; a later Cmd+S must not save it here.
@@ -698,6 +702,93 @@ window.electron.onDeepgramKey( ( payload ) => {
 	pendingDeepgramKey = payload;
 	tryStartFlow();
 } );
+
+// --- Google Doc modal ---
+
+const googleDocModal = document.getElementById( "google-doc-modal" );
+const googleDocInput = document.getElementById( "google-doc-input" );
+const googleDocError = document.getElementById( "google-doc-error" );
+const googleDocOpenBtn = document.getElementById( "google-doc-open" );
+const googleDocCancelBtn = document.getElementById( "google-doc-cancel" );
+const NOTICE_MS = 3000;
+
+function setGoogleDocError( message ) {
+	googleDocError.textContent = message ?? "";
+	googleDocError.classList.toggle( "hidden", !message );
+}
+
+function setGoogleDocBusy( busy ) {
+	googleDocOpenBtn.disabled = busy;
+	googleDocInput.disabled = busy;
+	googleDocOpenBtn.textContent = busy ? "Opening…" : "Open";
+}
+
+function showGoogleDocModal() {
+	if ( isEditMode ) {
+		alert( "Exit the editor before opening a Google Doc." );
+		return;
+	}
+	googleDocInput.value = "";
+	setGoogleDocError( null );
+	setGoogleDocBusy( false );
+	googleDocModal.classList.remove( "hidden" );
+	setTimeout( () => googleDocInput.focus(), 0 );
+}
+
+function hideGoogleDocModal() {
+	googleDocModal.classList.add( "hidden" );
+	setGoogleDocBusy( false );
+}
+
+googleDocOpenBtn.addEventListener( "click", () => {
+	const link = googleDocInput.value.trim();
+	if ( !link ) return;
+	setGoogleDocError( null );
+	setGoogleDocBusy( true );
+	window.electron.openGoogleDoc( link );
+} );
+
+function cancelGoogleDocModal() {
+	// A download may still be running; tell main not to open it.
+	if ( googleDocOpenBtn.disabled ) {
+		window.electron.cancelGoogleDoc();
+	}
+	hideGoogleDocModal();
+}
+
+googleDocCancelBtn.addEventListener( "click", cancelGoogleDocModal );
+
+googleDocInput.addEventListener( "keydown", ( e ) => {
+	if ( e.key === "Enter" ) {
+		googleDocOpenBtn.click();
+	}
+} );
+
+// Escape cancels even while downloading, when the input is disabled and
+// has lost focus.
+document.addEventListener( "keydown", ( e ) => {
+	if ( e.key === "Escape" && !googleDocModal.classList.contains( "hidden" ) ) {
+		cancelGoogleDocModal();
+	}
+} );
+
+window.electron.onShowGoogleDocDialog( showGoogleDocModal );
+
+window.electron.onGoogleDocResult( ( result ) => {
+	// Ignore a result that arrives after the dialog was cancelled.
+	if ( googleDocModal.classList.contains( "hidden" ) ) return;
+	if ( result.ok || result.cancelled ) {
+		hideGoogleDocModal();
+	} else {
+		setGoogleDocBusy( false );
+		setGoogleDocError( result.message );
+		googleDocInput.focus();
+	}
+} );
+
+window.electron.onMenuReloadGoogleDoc( () => window.electron.reloadGoogleDoc() );
+
+window.electron.onNotice( text => showTransientHint( text, NOTICE_MS ) );
 
 // --- API key modal ---
 

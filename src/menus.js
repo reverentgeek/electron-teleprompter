@@ -48,6 +48,18 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 				}
 			},
 			{
+				label: "Open Google Doc…",
+				click: () => {
+					browserWindow.webContents.send( "showGoogleDocDialog" );
+				}
+			},
+			{
+				label: "Reload from Google Doc",
+				click: () => {
+					browserWindow.webContents.send( "menuReloadGoogleDoc" );
+				}
+			},
+			{
 				label: "Open Recent",
 				submenu: recentSubmenu.length > 0
 					? recentSubmenu

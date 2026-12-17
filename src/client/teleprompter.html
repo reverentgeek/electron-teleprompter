@@ -55,6 +55,18 @@
 			</div>
 		</div>
 	</div>
+	<div id="google-doc-modal" class="modal hidden">
+		<div class="modal-content">
+			<h3>Open Google Doc</h3>
+			<p>Paste a link to a doc shared as "Anyone with the link". A copy is saved for offline use, and the latest version is fetched each time it's opened.</p>
+			<input id="google-doc-input" type="url" placeholder="https://docs.google.com/document/d/..." autocomplete="off" spellcheck="false">
+			<p id="google-doc-error" class="modal-error hidden"></p>
+			<div class="modal-actions">
+				<button id="google-doc-cancel" type="button">Cancel</button>
+				<button id="google-doc-open" type="button" class="primary">Open</button>
+			</div>
+		</div>
+	</div>
 	<div id="mic-modal" class="modal hidden">
 		<div class="modal-content">
 			<h3>Select Microphone</h3>

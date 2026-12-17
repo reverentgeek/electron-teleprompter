@@ -140,6 +140,16 @@ a { color: #ffffffcc; }
 	border-color: #007bff;
 }
 
+.modal-content .modal-error {
+	margin: 0.75em 0 0 0;
+	color: #ff8a80;
+}
+
+.modal-actions button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
 .modal-actions {
 	display: flex;
 	justify-content: flex-end;

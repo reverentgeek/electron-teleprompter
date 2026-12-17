@@ -71,7 +71,9 @@ function runToHtml( run ) {
 
 export function rtfToHtml( rtf ) {
 	const stack = [];
-	let state = { b: false, i: false, u: false, skip: false, uc: 1 };
+	// fs: font size in half-points (RTF's default is 12pt); outline: the
+	// paragraph's outline level (Word marks headings with it), or null.
+	let state = { b: false, i: false, u: false, skip: false, uc: 1, fs: 24, outline: null };
 	const paragraphs = [];
 	let runs = [];
 	let skipChars = 0;
@@ -85,10 +87,11 @@ export function rtfToHtml( rtf ) {
 			&& last.b === state.b
 			&& last.i === state.i
 			&& last.u === state.u
+			&& last.fs === state.fs
 		) {
 			last.text += text;
 		} else {
-			runs.push( { text, b: state.b, i: state.i, u: state.u } );
+			runs.push( { text, b: state.b, i: state.i, u: state.u, fs: state.fs } );
 		}
 	}
 
@@ -103,7 +106,7 @@ export function rtfToHtml( rtf ) {
 
 	function endParagraph() {
 		if ( state.skip ) return;
-		paragraphs.push( runs );
+		paragraphs.push( { runs, outline: state.outline } );
 		runs = [];
 	}
 
@@ -133,6 +136,13 @@ export function rtfToHtml( rtf ) {
 			state.b = false;
 			state.i = false;
 			state.u = false;
+			state.fs = 24;
+		} else if ( word === "fs" ) {
+			state.fs = param ?? 24;
+		} else if ( word === "pard" ) {
+			state.outline = null;
+		} else if ( word === "outlinelevel" ) {
+			state.outline = param;
 		} else if ( word === "uc" ) {
 			state.uc = param ?? 1;
 		} else if ( word === "u" && param !== null ) {
@@ -182,10 +192,39 @@ export function rtfToHtml( rtf ) {
 			i++;
 		}
 	}
-	if ( runs.length ) paragraphs.push( runs );
+	if ( runs.length ) paragraphs.push( { runs, outline: state.outline } );
 
-	return paragraphs
-		.filter( p => p.some( run => run.text.trim() ) )
-		.map( p => `<p>${ p.map( runToHtml ).join( "" ) }</p>` )
-		.join( "\n" );
+	return paragraphsToHtml( paragraphs.filter( p => p.runs.some( run => run.text.trim() ) ) );
+}
+
+const median = ( values ) => {
+	if ( !values.length ) return 0;
+	const sorted = [ ...values ].sort( ( a, b ) => a - b );
+	return sorted[Math.floor( sorted.length / 2 )];
+};
+
+// Headings become <h1>/<h2>, so the arrow keys can jump between them. Word
+// marks them with an outline level; TextEdit only with a larger font, so a
+// short paragraph in noticeably larger text than the body is a heading too.
+function paragraphsToHtml( paragraphs ) {
+	const measured = paragraphs.map( ( p ) => {
+		const text = p.runs.map( run => run.text ).join( "" ).trim();
+		const size = Math.max( ...p.runs.filter( run => run.text.trim() ).map( run => run.fs ) );
+		return { ...p, text, size };
+	} );
+	const longParas = measured.filter( p => p.text.length > 30 );
+	const body = median( ( longParas.length ? longParas : measured ).map( p => p.size ) );
+
+	return measured.map( ( p ) => {
+		let tag = null;
+		if ( p.outline !== null && p.outline !== undefined && p.outline < 9 ) {
+			tag = p.outline === 0 ? "h1" : "h2";
+		} else if ( body && p.size >= body * 1.18 && p.text.length < 120 ) {
+			tag = p.size >= body * 1.6 ? "h1" : "h2";
+		}
+		if ( tag ) {
+			return `<${ tag }>${ escapeHtml( p.text.replace( /\n/g, " " ) ) }</${ tag }>`;
+		}
+		return `<p>${ p.runs.map( runToHtml ).join( "" ) }</p>`;
+	} ).join( "\n" );
 }

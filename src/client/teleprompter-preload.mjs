@@ -2,7 +2,14 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld( "electron", {
 	onContent: callback => ipcRenderer.on( "content", ( _event, content ) => callback( content ) ),
-	onScriptFile: callback => ipcRenderer.on( "scriptFile", ( _event, filePath, editable ) => callback( filePath, editable ) ),
+	onNotice: callback => ipcRenderer.on( "notice", ( _event, text ) => callback( text ) ),
+	openGoogleDoc: link => ipcRenderer.send( "openGoogleDoc", link ),
+	reloadGoogleDoc: () => ipcRenderer.send( "reloadGoogleDoc" ),
+	cancelGoogleDoc: () => ipcRenderer.send( "cancelGoogleDoc" ),
+	onGoogleDocResult: callback => ipcRenderer.on( "googleDocResult", ( _event, result ) => callback( result ) ),
+	onShowGoogleDocDialog: callback => ipcRenderer.on( "showGoogleDocDialog", () => callback() ),
+	onMenuReloadGoogleDoc: callback => ipcRenderer.on( "menuReloadGoogleDoc", () => callback() ),
+	onScriptFile: callback => ipcRenderer.on( "scriptFile", ( _event, filePath, editable, fromGoogleDoc ) => callback( filePath, editable, fromGoogleDoc ) ),
 	onFontSize: callback => ipcRenderer.on( "fontSize", ( _event, size ) => callback( size ) ),
 	saveFontSize: size => ipcRenderer.send( "fontSize", size ),
 	onMirrored: callback => ipcRenderer.on( "mirrored", ( _event, value ) => callback( value ) ),

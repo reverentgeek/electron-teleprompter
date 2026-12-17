@@ -23,6 +23,8 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 **Data flow for opening a file:** Menu or recent file click → `openScriptFile()` → `readAndConvertScript()` in `src/utils/content.js` (picks a converter by extension: showdown for markdown/text/HTML, mammoth for `.docx`, `src/utils/pdf.js` for `.pdf`, `src/utils/rtf.js` for `.rtf`; then injects `<a name="N">` anchors before H2s and appends scroll padding) → sends HTML over IPC → renderer updates `#md` innerHTML.
 
+**Google Docs:** `src/google-docs.js` downloads a doc shared as "Anyone with the link" as a `.docx` (Google's export URL, via Electron `net`) to `<userData>/google-docs/<doc id>/<title>.docx`, with `sources.json` mapping doc IDs to copies. A download replaces the copy only if mammoth can read it, so a bad download never destroys the offline copy. The copy is then opened like any local `.docx`, so recents, the watcher and read-only handling need nothing special. `openScriptFile()` refreshes a copy in the background; when it changed, the watcher reloads it.
+
 **Imported files:** `.docx`, `.pdf` and `.rtf` are read-only (`isEditableFile()`). Main sends `scriptFile` (path, editable) on open; the renderer refuses Cmd+E for them, and main's `saveFile` falls back to Save As so editor text can never overwrite one.
 
 **Editor mode:** `Cmd+E` enters edit mode → pauses file watcher → requests raw markdown via IPC → shows CodeMirror editor with opaque dark background. `Cmd+S` saves, `Cmd+Shift+S` saves as. Cancel/toggle returns to preview mode (prompts if dirty). On close with unsaved changes, native dialog offers Save/Don't Save/Cancel.

@@ -7,6 +7,7 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 - Translucent overlay — see through the script to your presentation or video call
 - Built-in markdown editor with syntax highlighting
 - Opens Word (`.docx`), PDF, and RTF files as well as markdown, text, and HTML
+- Opens Google Docs from a share link, with an offline copy
 - Steady scroll — glide the script at a set words-per-minute pace, no microphone needed
 - Voice-driven auto-scroll — speak your script and the prompter follows you, powered by [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
@@ -25,9 +26,17 @@ Use the File -> Open menu (or keyboard shortcut) to open a text file that contai
 
 ### Word, PDF, and RTF scripts
 
-You can also open a script written in Word (`.docx`), saved as a PDF, or saved as RTF (from TextEdit or WordPad, for example). Bold, italic, and paragraphs come through. In a Word document, text styled as Heading 2 becomes a navigation point, the same as `##` in markdown. A PDF's headings are guessed from larger text. A PDF has to contain real text: a scanned image won't work.
+You can also open a script written in Word (`.docx`), saved as a PDF, or saved as RTF (from TextEdit or WordPad, for example). Bold, italic, and paragraphs come through. In a Word document, text styled as Heading 2 becomes a navigation point, the same as `##` in markdown. In PDF and RTF files, headings are recognized from larger text (or, in RTF saved by Word, from the heading style). A PDF has to contain real text: a scanned image won't work.
 
-These files open read-only. Edit them in the app you wrote them in, and the teleprompter reloads them when you save. To edit one in the built-in editor instead, use `Cmd/Ctrl+N`, paste the text, and save it as a markdown file.
+### Google Docs
+
+Use File -> Open Google Doc… and paste the doc's link. The doc has to be shared as "Anyone with the link" (in Google Docs, choose Share and change General access). There's no Google sign-in.
+
+The teleprompter saves a copy of the doc, so it shows up in Open Recent and still opens when you're offline. Each time you open it, the latest version is fetched in the background, and the script updates if the doc changed. Use File -> Reload from Google Doc to fetch it right away. Headings styled as Heading 2 in Google Docs become navigation points.
+
+### Editing imported scripts
+
+Word, PDF, RTF, and Google Docs scripts open read-only. Edit them in the app you wrote them in. The teleprompter reloads a file on your computer as soon as you save it; for a Google Doc, use File -> Reload from Google Doc. To edit one in the built-in editor instead, use `Cmd/Ctrl+N`, paste the text, and save it as a markdown file.
 
 ### What is Markdown?
 

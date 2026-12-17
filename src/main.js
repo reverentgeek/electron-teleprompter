@@ -5,6 +5,7 @@ import chokidar from "chokidar";
 import stateFactory from "./utils/state.js";
 import { convertMarkdown, isEditableFile, readAndConvertScript, readRawMarkdown } from "./utils/content.js";
 import { buildMenus } from "./menus.js";
+import { createGoogleDocs } from "./google-docs.js";
 
 const __dirname = import.meta.dirname; // eslint-disable-line n/no-unsupported-features/node-builtins
 
@@ -25,6 +26,8 @@ const defaultConfig = {
 };
 
 const stateManager = stateFactory( defaultConfig );
+// Scripts from Google Docs links, downloaded into the app's folder.
+const googleDocs = createGoogleDocs( { dir: app.getPath( "userData" ) } );
 let watcher;
 let watcherPaused = false;
 
@@ -41,6 +44,9 @@ let currentFilePath = null;
 let hasUnsavedChanges = false;
 let isClosing = false;
 let moduleOpenScriptFile = null;
+// Bumped whenever a script is opened or a Google Doc download is cancelled,
+// so a download that finishes afterwards doesn't replace what's on screen.
+let openGeneration = 0;
 
 function addRecentFile( filePath ) {
 	recentFiles = [ filePath, ...recentFiles.filter( f => f !== filePath ) ].slice( 0, MAX_RECENT_FILES );
@@ -143,6 +149,7 @@ const createWindow = ( state ) => {
 	}
 
 	async function openScriptFile( scriptFile, { quiet = false } = {} ) {
+		openGeneration++;
 		if ( hasUnsavedChanges ) {
 			const result = await dialog.showMessageBox( win, {
 				type: "warning",
@@ -166,11 +173,13 @@ const createWindow = ( state ) => {
 		const md = await readAndConvertScript( scriptFile );
 		if ( md ) {
 			currentFilePath = scriptFile;
-			win.webContents.send( "scriptFile", scriptFile, isEditableFile( scriptFile ) );
+			const fromGoogleDoc = !!( await googleDocs.sourceOf( scriptFile ) );
+			win.webContents.send( "scriptFile", scriptFile, isEditableFile( scriptFile ), fromGoogleDoc );
 			win.webContents.send( "content", md );
 			addRecentFile( scriptFile );
 			watchScriptFile( scriptFile );
 			buildMenus( win, openScriptFile, recentFiles );
+			refreshGoogleDoc( scriptFile );
 		} else if ( !quiet ) {
 			dialog.showMessageBox( win, {
 				type: "error",
@@ -181,10 +190,29 @@ const createWindow = ( state ) => {
 		return md;
 	}
 
+	// A copy of a Google Doc: fetch the latest version in the background. When
+	// it changed, the file watcher reloads it. `announce` (File > Reload from
+	// Google Doc) reports the outcome; otherwise failures (offline, say) are
+	// quiet and the last copy stays on screen.
+	async function refreshGoogleDoc( file, announce = false ) {
+		const notice = text => win.webContents.send( "notice", text );
+		if ( !( await googleDocs.sourceOf( file ) ) ) {
+			if ( announce ) notice( "This script isn't from a Google Doc" );
+			return;
+		}
+		try {
+			const changed = await googleDocs.refresh( file, announce );
+			if ( announce ) notice( changed ? "Updated from Google Docs" : "Already up to date" );
+		} catch ( err ) {
+			console.log( "Google Docs:", err.message );
+			if ( announce ) notice( err.message );
+		}
+	}
+
 	moduleOpenScriptFile = openScriptFile;
 	buildMenus( win, openScriptFile, recentFiles );
 
-	return { win, openScriptFile, watchScriptFile };
+	return { win, openScriptFile, watchScriptFile, refreshGoogleDoc };
 };
 
 app.whenReady().then( async () => {
@@ -229,7 +257,34 @@ app.whenReady().then( async () => {
 		}
 	} );
 
-	const { win, openScriptFile, watchScriptFile } = createWindow( state );
+	const { win, openScriptFile, watchScriptFile, refreshGoogleDoc } = createWindow( state );
+
+	ipcMain.on( "openGoogleDoc", async ( _event, link ) => {
+		const generation = openGeneration;
+		try {
+			const { file } = await googleDocs.open( link );
+			if ( generation !== openGeneration ) {
+				// Cancelled, or another script was opened while downloading.
+				win.webContents.send( "googleDocResult", { ok: false, cancelled: true } );
+				return;
+			}
+			await openScriptFile( file );
+			win.webContents.send( "googleDocResult", { ok: true } );
+		} catch ( err ) {
+			console.log( "Google Docs:", err.message );
+			win.webContents.send( "googleDocResult", { ok: false, message: err.message } );
+		}
+	} );
+
+	ipcMain.on( "cancelGoogleDoc", () => {
+		openGeneration++;
+	} );
+
+	ipcMain.on( "reloadGoogleDoc", () => {
+		if ( currentFilePath ) {
+			refreshGoogleDoc( currentFilePath, true );
+		}
+	} );
 
 	ipcMain.on( "resizeWindow", ( _event, width, height ) => {
 		win.setSize( width, height, false );
