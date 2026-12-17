@@ -126,6 +126,11 @@ const micCancelBtn = document.getElementById( "mic-modal-cancel" );
 // --- Auto-scroll state ---
 let autoScrollActive = false;
 let autoScrollStarting = false;
+// Bumped on every start and stop, so a start that's still connecting when
+// it's cancelled can tell it's stale and shut itself down.
+let autoScrollSessionId = 0;
+// True while startAutoScroll() is in flight, even for a cancelled start.
+let autoScrollConnecting = false;
 let autoScrollHandle = null;
 let manualScrollSyncTimer = null;
 let pendingDeepgramKey = null;
@@ -302,8 +307,11 @@ window.electron.onRawMarkdown( ( content, filePath, editable ) => {
 window.electron.onScriptFile( ( _filePath, editable ) => {
 	currentFileEditable = editable;
 	if ( !isEditMode ) {
+		// Main already asked about unsaved edits before opening, so the hidden
+		// editor's text is discarded; a later Cmd+S must not save it here.
 		editorStale = true;
 		isNewFile = false;
+		if ( isDirty ) setDirty( false );
 	}
 } );
 
@@ -580,8 +588,14 @@ async function startAutoScrollSession() {
 		alert( "Exit the editor before starting auto-scroll." );
 		return;
 	}
+	if ( autoScrollConnecting ) {
+		// A cancelled start is still connecting; it shuts itself down when it finishes.
+		showTransientHint( "Still stopping the last session — try again", SPEED_HINT_MS );
+		return;
+	}
 	stopSteadySession();
 	autoScrollStarting = true;
+	autoScrollSessionId++;
 	pendingDeepgramKey = null;
 	setIndicator( "Connecting…", "connecting" );
 	window.electron.getDeepgramKey();
@@ -591,6 +605,8 @@ async function tryStartFlow() {
 	if ( !autoScrollStarting || !pendingDeepgramKey ) return;
 	const dgKey = pendingDeepgramKey;
 	pendingDeepgramKey = null;
+	const sessionId = autoScrollSessionId;
+	const cancelled = () => sessionId !== autoScrollSessionId;
 
 	if ( !dgKey.key ) {
 		autoScrollStarting = false;
@@ -600,6 +616,7 @@ async function tryStartFlow() {
 		return;
 	}
 
+	autoScrollConnecting = true;
 	try {
 		autoScrollHandle = await startAutoScroll( {
 			deepgramKey: dgKey.key,
@@ -614,11 +631,18 @@ async function tryStartFlow() {
 			},
 			onScroll: handleAutoScrollPosition
 		} );
+		if ( cancelled() ) {
+			// Stopped (or steady scroll started) while connecting.
+			autoScrollHandle = null;
+			await stopAutoScroll().catch( err => console.warn( "[auto-scroll] stop error", err ) );
+			return;
+		}
 		autoScrollActive = true;
 		autoScrollStarting = false;
 		lastManualScrollTs = 0;
 		setIndicator( "Listening" );
 	} catch ( err ) {
+		if ( cancelled() ) return;
 		autoScrollStarting = false;
 		console.error( "[auto-scroll] start failed", err );
 		setIndicator( "Error", "error" );
@@ -626,6 +650,8 @@ async function tryStartFlow() {
 			if ( !autoScrollActive ) setIndicator( null );
 		}, 3000 );
 		alert( `Failed to start auto-scroll: ${ err.message }` );
+	} finally {
+		autoScrollConnecting = false;
 	}
 }
 
@@ -633,6 +659,7 @@ async function stopAutoScrollSession() {
 	if ( !autoScrollActive && !autoScrollStarting ) return;
 	autoScrollActive = false;
 	autoScrollStarting = false;
+	autoScrollSessionId++;
 	autoScrollHandle = null;
 	clearTimeout( manualScrollSyncTimer );
 	setIndicator( null );

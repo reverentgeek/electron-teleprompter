@@ -263,7 +263,15 @@ app.whenReady().then( async () => {
 				{ name: "All Files", extensions: [ "*" ] }
 			]
 		} );
-		if ( !result.canceled && result.filePath ) {
+		if ( !result.canceled && result.filePath && !isEditableFile( result.filePath ) ) {
+			// The "All Files" filter allows picking a .docx, .pdf, etc.; never write markdown over one.
+			await dialog.showMessageBox( win, {
+				type: "error",
+				message: `Can't save as ${ path.basename( result.filePath ) }.`,
+				detail: "Scripts are saved as markdown. Choose a name ending in .md."
+			} );
+			win.webContents.send( "saveResult", false, null );
+		} else if ( !result.canceled && result.filePath ) {
 			try {
 				await fs.writeFile( result.filePath, content, { encoding: "utf-8" } );
 				currentFilePath = result.filePath;

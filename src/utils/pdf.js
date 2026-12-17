@@ -78,8 +78,11 @@ export function linesToHtml( pages ) {
 	};
 
 	for ( const lines of pages ) {
+		// Page numbers only sit at the top or bottom of a page; a number in
+		// the body (a year on its own line, say) is part of the script.
+		const pageEdges = edges( lines );
 		const kept = lines.filter(
-			l => !PAGE_NUMBER.test( l.text ) && !repeated( l, lines )
+			l => !( PAGE_NUMBER.test( l.text ) && pageEdges.includes( l ) ) && !repeated( l, lines )
 		);
 		// Line spacing inside a paragraph: the tightest gap that body lines
 		// commonly sit at (many paragraphs are one line, so not the median).
