@@ -12,6 +12,7 @@ export function setMenuOptions( options ) {
 
 export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 	const speechEngine = menuOptions.speechEngine?.() ?? "local";
+	const displays = menuOptions.displays?.() ?? [];
 	const isMac = process.platform === "darwin";
 
 	const recentSubmenu = recentFiles.map( filePath => ( {
@@ -231,7 +232,45 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 				}
 			}
 		] },
-		{ role: "viewMenu" }
+		// The standard View menu, plus window placement and behaviour.
+		{ label: "View", submenu: [
+			{
+				label: "Always on Top",
+				type: "checkbox",
+				checked: menuOptions.alwaysOnTop?.() ?? false,
+				accelerator: "CmdOrCtrl+Shift+T",
+				click: item => menuOptions.setAlwaysOnTop?.( item.checked )
+			},
+			{
+				label: "Click Through",
+				type: "checkbox",
+				checked: menuOptions.clickThrough?.() ?? false,
+				accelerator: menuOptions.clickThroughShortcut,
+				click: () => menuOptions.toggleClickThrough?.()
+			},
+			{
+				label: "Move to Display",
+				enabled: displays.length > 1,
+				submenu: displays.length > 0
+					? displays.map( display => ( {
+						label: display.label,
+						type: "radio",
+						checked: display.current,
+						click: () => menuOptions.moveToDisplay?.( display.id )
+					} ) )
+					: [ { label: "No Displays", enabled: false } ]
+			},
+			{ type: "separator" },
+			{ role: "reload" },
+			{ role: "forceReload" },
+			{ role: "toggleDevTools" },
+			{ type: "separator" },
+			{ role: "resetZoom" },
+			{ role: "zoomIn" },
+			{ role: "zoomOut" },
+			{ type: "separator" },
+			{ role: "togglefullscreen" }
+		] }
 	];
 
 	const menu = Menu.buildFromTemplate( template );

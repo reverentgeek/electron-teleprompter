@@ -16,6 +16,10 @@ body {
 	-webkit-app-region: no-drag;
 }
 
+body.click-through .content {
+	-webkit-app-region: no-drag;
+}
+
 h1 { font-size: 175%; font-weight: bold; padding: 0; margin: 0 0 0.25em 0; }
 h2 { font-size: 150%; font-weight: bold; padding: 0; margin: 0 0 0.25em 0; }
 h3 { font-size: 125%; font-weight: bold; padding: 0; margin: 0 0 0.25em 0; }

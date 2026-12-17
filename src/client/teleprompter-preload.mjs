@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld( "electron", {
 	onSpeechModel: callback => ipcRenderer.on( "speechModel", ( _event, status ) => callback( status ) ),
 	onShowSpeechModelDialog: callback => ipcRenderer.on( "showSpeechModelDialog", () => callback() ),
 	onSpeechEngine: callback => ipcRenderer.on( "speechEngine", ( _event, engine ) => callback( engine ) ),
+	onClickThrough: callback => ipcRenderer.on( "clickThrough", ( _event, on ) => callback( on ) ),
 	onNotice: callback => ipcRenderer.on( "notice", ( _event, text ) => callback( text ) ),
 	openGoogleDoc: ( link, request ) => ipcRenderer.send( "openGoogleDoc", link, request ),
 	reloadGoogleDoc: () => ipcRenderer.send( "reloadGoogleDoc" ),

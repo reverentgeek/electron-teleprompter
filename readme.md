@@ -17,6 +17,10 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 - Recently opened files — File > Open Recent submenu
 - Auto-loads last opened file on startup
 - Window position and size are persisted across sessions
+- Move to Display — put the prompter on another monitor (View > Move to Display). If its monitor is unplugged, the window comes back to a screen you can see
+- Always on top — keep the prompter above your slides or video call (View > Always on Top)
+- Click through — clicks pass through the prompter to the window behind it (View > Click Through). While it's on, `Cmd/Ctrl+Shift+X` turns it off from any app
+- Opening the app again brings the open window to the front instead of starting a second copy
 
 ## Usage
 
@@ -141,6 +145,8 @@ A few notes:
 | `Cmd/Ctrl+Shift+Up`   | Increase background opacity   |
 | `Cmd/Ctrl+Shift+Down` | Decrease background opacity   |
 | `Cmd/Ctrl+Shift+0`    | Reset opacity to default      |
+| `Cmd/Ctrl+Shift+T`    | Toggle always on top          |
+| `Cmd/Ctrl+Shift+X`    | Toggle click through          |
 
 #### Shortcuts for managing the editor
 

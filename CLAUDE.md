@@ -29,15 +29,19 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 **Packaging native modules:** `sherpa-onnx-node` loads a platform package (`sherpa-onnx-<platform>-<arch>`) whose `.node` file links dylibs next to it, so the build unpacks `**/node_modules/sherpa-onnx-*` from the asar (`--asar.unpackDir`). The packager needs a flat `node_modules`, so `pnpm-workspace.yaml` sets `nodeLinker: hoisted` (pnpm 11+ ignores the old `.npmrc` setting).
 
+**Window placement:** `src/utils/window-placement.js` has pure functions (`keepOnScreen`, `centreIn`, `fitInside`, `displayLabels`). A saved position is checked against the connected displays at startup; after `display-added`/`display-removed`/`display-metrics-changed` (debounced 300 ms) the window is pulled fully inside the display it overlaps most, or centred on the primary display when it's on none. View > Move to Display centres it on the chosen display.
+
+**Click-through:** View > Click Through calls `setIgnoreMouseEvents( true, { forward: true } )` and adds `body.click-through`, which turns off the `.content` drag region (otherwise it still catches clicks). It isn't saved. While it's on, Cmd/Ctrl+Shift+X is registered as a global shortcut so it can be turned off from another app; a 300 ms guard stops the menu accelerator and the global shortcut both toggling on one press.
+
 **Imported files:** `.docx`, `.pdf` and `.rtf` are read-only (`isEditableFile()`). Main sends `scriptFile` (path, editable) on open; the renderer refuses Cmd+E for them, and main's `saveFile` falls back to Save As so editor text can never overwrite one.
 
 **Editor mode:** `Cmd+E` enters edit mode → pauses file watcher → requests raw markdown via IPC → shows CodeMirror editor with opaque dark background. `Cmd+S` saves, `Cmd+Shift+S` saves as. Cancel/toggle returns to preview mode (prompts if dirty). On close with unsaved changes, native dialog offers Save/Don't Save/Cancel.
 
 **File watching:** Main process uses `chokidar` to watch the opened script file and auto-reloads on external changes. Watcher is paused during edit mode to prevent conflicts.
 
-**State persistence:** `app-state.json` at `~/Library/Application Support/Electron Teleprompter/` stores window geometry, fontSize, opacity, mirrored, and recentFiles. On first launch (no state file), the window centers on screen.
+**State persistence:** `app-state.json` at `~/Library/Application Support/Electron Teleprompter/` stores window geometry, fontSize, opacity, mirrored, alwaysOnTop, and recentFiles. On first launch (no state file), the window centers on screen.
 
-**Startup:** Auto-loads the most recent file from `recentFiles` and restores fontSize, opacity, and mirrored settings via `did-finish-load` IPC messages. Always starts in preview mode.
+**Startup:** Only one instance runs (`requestSingleInstanceLock`, keyed to the user data folder); a second launch focuses the existing window. Auto-loads the most recent file from `recentFiles` and restores fontSize, opacity, and mirrored settings via `did-finish-load` IPC messages. Always starts in preview mode.
 
 **Preload considerations:** The preload is an ESM file (`.mjs`). `sandbox: false` is required in webPreferences for ESM preloads to work. `nodeIntegration: false` is set for security. The renderer script uses `type="module"` to guarantee it runs after the preload's `contextBridge` setup.
 

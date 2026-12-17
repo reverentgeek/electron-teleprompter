@@ -874,6 +874,9 @@ window.electron.onMenuReloadGoogleDoc( () => window.electron.reloadGoogleDoc() )
 
 window.electron.onNotice( text => showTransientHint( text, NOTICE_MS ) );
 
+// Click-through: the window's drag area would otherwise still catch clicks.
+window.electron.onClickThrough( on => document.body.classList.toggle( "click-through", on ) );
+
 // --- API key modal ---
 
 function showApiKeyModal() {

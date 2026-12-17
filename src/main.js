@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import chokidar from "chokidar";
@@ -7,6 +7,7 @@ import { convertMarkdown, isEditableFile, readAndConvertScript, readRawMarkdown 
 import { buildMenus, setMenuOptions } from "./menus.js";
 import { createSpeech } from "./speech.js";
 import { createGoogleDocs } from "./google-docs.js";
+import { centreIn, displayLabels, keepOnScreen } from "./utils/window-placement.js";
 
 const __dirname = import.meta.dirname; // eslint-disable-line n/no-unsupported-features/node-builtins
 
@@ -24,6 +25,7 @@ const defaultConfig = {
 	audioDeviceId: null,
 	readingLine: 0.33,
 	steadyScrollWpm: 140,
+	alwaysOnTop: false,
 	// "local" (on this computer) or "deepgram" (online, needs an API key).
 	// Unset means: Deepgram if a key is saved, otherwise local.
 	speechEngine: null
@@ -46,6 +48,10 @@ let currentAudioDeviceId = null;
 let currentReadingLine = defaultConfig.readingLine;
 let currentSteadyScrollWpm = defaultConfig.steadyScrollWpm;
 let currentSpeechEngine = "local";
+let currentAlwaysOnTop = defaultConfig.alwaysOnTop;
+// Not saved: the app always starts with the window taking clicks.
+let clickThrough = false;
+const CLICK_THROUGH_SHORTCUT = "CommandOrControl+Shift+X";
 let recentFiles = [];
 let currentFilePath = null;
 let hasUnsavedChanges = false;
@@ -77,23 +83,30 @@ const saveState = async ( win ) => {
 		audioDeviceId: currentAudioDeviceId,
 		readingLine: currentReadingLine,
 		steadyScrollWpm: currentSteadyScrollWpm,
-		speechEngine: currentSpeechEngine
+		speechEngine: currentSpeechEngine,
+		alwaysOnTop: currentAlwaysOnTop
 	} );
 };
 
 const createWindow = ( state ) => {
+	// A saved position on a display that's no longer connected is moved back
+	// on screen.
+	const saved = state.x != null && state.y != null
+		? keepOnScreen( { x: state.x, y: state.y, width: state.width, height: state.height }, screen.getAllDisplays(), screen.getPrimaryDisplay() )
+		: null;
 	const win = new BrowserWindow( {
-		width: state.width,
-		height: state.height,
-		...( state.x != null && state.y != null ? { x: state.x, y: state.y } : {} ),
-		center: state.x == null,
+		width: saved?.width ?? state.width,
+		height: saved?.height ?? state.height,
+		...( saved ? { x: saved.x, y: saved.y } : {} ),
+		center: !saved,
 		webPreferences: {
 			nodeIntegration: false,
 			sandbox: false,
 			preload: path.join( __dirname, "client", "teleprompter-preload.mjs" )
 		},
 		transparent: true,
-		frame: false
+		frame: false,
+		alwaysOnTop: currentAlwaysOnTop
 	} );
 
 	win.webContents.session.setPermissionRequestHandler( ( _wc, permission, callback ) => {
@@ -230,7 +243,24 @@ const createWindow = ( state ) => {
 	return { win, openScriptFile, watchScriptFile, refreshGoogleDoc };
 };
 
+// One teleprompter at a time: starting the app again brings the open window
+// to the front. (The lock belongs to the settings folder, so a copy run with
+// its own user data folder still starts.)
+const isFirstInstance = app.requestSingleInstanceLock();
+if ( !isFirstInstance ) {
+	app.quit();
+} else {
+	app.on( "second-instance", () => {
+		const win = BrowserWindow.getAllWindows()[0];
+		if ( !win || win.isDestroyed() ) return;
+		if ( win.isMinimized() ) win.restore();
+		win.show();
+		win.focus();
+	} );
+}
+
 app.whenReady().then( async () => {
+	if ( !isFirstInstance ) return;
 	const state = await stateManager.readAppState();
 	currentFontSize = state.fontSize || defaultConfig.fontSize;
 	currentOpacity = state.opacity ?? defaultConfig.opacity;
@@ -241,6 +271,7 @@ app.whenReady().then( async () => {
 	currentAudioDeviceId = state.audioDeviceId || null;
 	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
 	currentSteadyScrollWpm = state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm;
+	currentAlwaysOnTop = state.alwaysOnTop ?? defaultConfig.alwaysOnTop;
 	// Anyone already using Deepgram stays on it; everyone else starts on the
 	// on-device engine.
 	currentSpeechEngine = SPEECH_ENGINES.has( state.speechEngine )
@@ -278,15 +309,129 @@ app.whenReady().then( async () => {
 	} );
 
 	const speechRef = {};
+	const windowRef = {};
 	setMenuOptions( {
 		speechEngine: () => currentSpeechEngine,
 		setSpeechEngine: engine => setSpeechEngine( engine ),
-		removeSpeechModel: () => speechRef.speech?.removeModel()
+		removeSpeechModel: () => speechRef.speech?.removeModel(),
+		alwaysOnTop: () => currentAlwaysOnTop,
+		setAlwaysOnTop: value => setAlwaysOnTop( value ),
+		clickThrough: () => clickThrough,
+		clickThroughShortcut: CLICK_THROUGH_SHORTCUT,
+		toggleClickThrough: () => toggleClickThrough(),
+		displays: () => listDisplays(),
+		moveToDisplay: id => moveToDisplay( id )
 	} );
 
 	const { win, openScriptFile, watchScriptFile, refreshGoogleDoc } = createWindow( state );
+	windowRef.win = win;
+	// Now the current display can be checked.
+	buildMenus( win, openScriptFile, recentFiles );
 	const speech = createSpeech( { win, workerPath: path.join( __dirname, "speech-worker.js" ) } );
 	speechRef.speech = speech;
+
+	// Keeps the prompter above other windows, such as slides or a call.
+	async function setAlwaysOnTop( value ) {
+		currentAlwaysOnTop = !!value;
+		win.setAlwaysOnTop( currentAlwaysOnTop );
+		await saveState( win );
+		buildMenus( win, openScriptFile, recentFiles );
+	}
+
+	// Displays: View > Move to Display lists them, with the window's current
+	// one checked. When a display is unplugged or rearranged, a window left
+	// off screen comes back.
+	function listDisplays() {
+		const displays = screen.getAllDisplays();
+		const labels = displayLabels( displays );
+		// The menu is first built while the window is being created.
+		const shown = windowRef.win;
+		const current = shown && !shown.isDestroyed() ? screen.getDisplayMatching( shown.getBounds() ).id : null;
+		return displays.map( ( display, i ) => ( { id: display.id, label: labels[i], current: display.id === current } ) );
+	}
+
+	function moveToDisplay( id ) {
+		const display = screen.getAllDisplays().find( d => d.id === id );
+		if ( !display ) return;
+		const move = () => {
+			win.setBounds( centreIn( win.getBounds(), display.workArea ) );
+			saveState( win );
+			buildMenus( win, openScriptFile, recentFiles );
+		};
+		// A full-screen window can't be moved; leave full screen first.
+		if ( win.isFullScreen() ) {
+			win.once( "leave-full-screen", move );
+			win.setFullScreen( false );
+		} else {
+			move();
+		}
+	}
+
+	function bringOnScreen() {
+		if ( win.isDestroyed() || win.isFullScreen() || win.isMinimized() ) return;
+		const bounds = win.getBounds();
+		const next = keepOnScreen( bounds, screen.getAllDisplays(), screen.getPrimaryDisplay() );
+		if ( [ "x", "y", "width", "height" ].some( key => next[key] !== bounds[key] ) ) {
+			win.setBounds( next );
+		}
+	}
+
+	let displayTimer = null;
+	const displaysChanged = () => {
+		// Let the system settle the new arrangement first.
+		clearTimeout( displayTimer );
+		displayTimer = setTimeout( () => {
+			bringOnScreen();
+			buildMenus( win, openScriptFile, recentFiles );
+		}, 300 );
+	};
+	for ( const event of [ "display-added", "display-removed", "display-metrics-changed" ] ) {
+		screen.on( event, displaysChanged );
+	}
+
+	// Keep the checked display in the menu current after a drag.
+	let moveTimer = null;
+	win.on( "move", () => {
+		clearTimeout( moveTimer );
+		moveTimer = setTimeout( () => {
+			if ( !win.isDestroyed() ) buildMenus( win, openScriptFile, recentFiles );
+		}, 300 );
+	} );
+
+	// Click-through: clicks pass to the window behind (slides, a call), so the
+	// prompter can't be clicked to turn it off. While it's on, the shortcut is
+	// registered globally to work from any app; the rest of the time it's
+	// only the menu shortcut, so other apps keep the key.
+	let lastClickThroughToggle = 0;
+	function toggleClickThrough() {
+		// The menu and the global shortcut can both see one key press.
+		if ( Date.now() - lastClickThroughToggle < 300 ) return;
+		lastClickThroughToggle = Date.now();
+		setClickThrough( !clickThrough );
+	}
+
+	function setClickThrough( on ) {
+		clickThrough = on;
+		win.setIgnoreMouseEvents( on, { forward: true } );
+		let shortcutWorks = true;
+		if ( on ) {
+			if ( !globalShortcut.isRegistered( CLICK_THROUGH_SHORTCUT ) ) {
+				shortcutWorks = globalShortcut.register( CLICK_THROUGH_SHORTCUT, toggleClickThrough );
+			}
+		} else {
+			globalShortcut.unregister( CLICK_THROUGH_SHORTCUT );
+		}
+		buildMenus( win, openScriptFile, recentFiles );
+		win.webContents.send( "clickThrough", on );
+		const key = process.platform === "darwin" ? "Cmd+Shift+X" : "Ctrl+Shift+X";
+		win.webContents.send( "notice", !on
+			? "Click-through off"
+			: shortcutWorks
+				? `Click-through on: clicks go to the window behind. ${ key } turns it off.`
+				: `Click-through on. Another app is using ${ key }: switch back to the teleprompter, then press ${ key } to turn it off.` );
+	}
+
+	app.on( "will-quit", () => globalShortcut.unregister( CLICK_THROUGH_SHORTCUT ) );
 
 	async function setSpeechEngine( engine ) {
 		if ( !SPEECH_ENGINES.has( engine ) || engine === currentSpeechEngine ) return;
