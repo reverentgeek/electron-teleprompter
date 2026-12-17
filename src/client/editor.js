@@ -21,36 +21,36 @@ const editorTheme = EditorView.theme( {
 	}
 } );
 
+// Extensions per view, so loading a new document can rebuild the state with
+// the same setup (including the view's change listener).
+const viewExtensions = new WeakMap();
+
+function createState( content, extensions ) {
+	return EditorState.create( { doc: content, extensions } );
+}
+
 export function createEditor( parent, content, onChange ) {
-	const view = new EditorView( {
-		state: EditorState.create( {
-			doc: content,
-			extensions: [
-				basicSetup,
-				markdown( { codeLanguages: languages } ),
-				oneDark,
-				editorTheme,
-				EditorView.lineWrapping,
-				EditorView.updateListener.of( ( update ) => {
-					if ( update.docChanged && onChange ) {
-						onChange();
-					}
-				} )
-			]
-		} ),
-		parent
-	} );
+	const extensions = [
+		basicSetup,
+		markdown( { codeLanguages: languages } ),
+		oneDark,
+		editorTheme,
+		EditorView.lineWrapping,
+		EditorView.updateListener.of( ( update ) => {
+			if ( update.docChanged && onChange ) {
+				onChange();
+			}
+		} )
+	];
+	const view = new EditorView( { state: createState( content, extensions ), parent } );
+	viewExtensions.set( view, extensions );
 	return view;
 }
 
+// Load a different document. This replaces the whole editor state rather than
+// editing the text, so undo can't bring back a previous file or discarded edits.
 export function setEditorContent( view, content ) {
-	view.dispatch( {
-		changes: {
-			from: 0,
-			to: view.state.doc.length,
-			insert: content
-		}
-	} );
+	view.setState( createState( content, viewExtensions.get( view ) ) );
 }
 
 export function getEditorContent( view ) {
