@@ -140,6 +140,11 @@ a { color: #ffffffcc; }
 	border-color: #007bff;
 }
 
+.modal-content progress {
+	width: 100%;
+	margin: 0 0 0.75em 0;
+}
+
 .modal-content .modal-error {
 	margin: 0.75em 0 0 0;
 	color: #ff8a80;

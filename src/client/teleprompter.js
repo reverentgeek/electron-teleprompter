@@ -620,7 +620,14 @@ async function tryStartFlow() {
 	const sessionId = autoScrollSessionId;
 	const cancelled = () => sessionId !== autoScrollSessionId;
 
-	if ( !dgKey.key ) {
+	const engine = dgKey.engine === "local" ? "local" : "deepgram";
+	if ( engine === "local" && !dgKey.modelInstalled ) {
+		autoScrollStarting = false;
+		setIndicator( null );
+		showSpeechModelModal();
+		return;
+	}
+	if ( engine === "deepgram" && !dgKey.key ) {
 		autoScrollStarting = false;
 		setIndicator( null );
 		pendingStartAfterKeySave = true;
@@ -631,6 +638,7 @@ async function tryStartFlow() {
 	autoScrollConnecting = true;
 	try {
 		autoScrollHandle = await startAutoScroll( {
+			engine,
 			deepgramKey: dgKey.key,
 			scriptEl: md,
 			audioDeviceId,
@@ -701,6 +709,74 @@ window.electron.onToggleAutoScroll( toggleAutoScrollSession );
 window.electron.onDeepgramKey( ( payload ) => {
 	pendingDeepgramKey = payload;
 	tryStartFlow();
+} );
+
+// --- Speech model modal (on-device recognition) ---
+
+const speechModelModal = document.getElementById( "speech-model-modal" );
+const speechModelText = document.getElementById( "speech-model-text" );
+const speechModelProgress = document.getElementById( "speech-model-progress" );
+const speechModelError = document.getElementById( "speech-model-error" );
+const speechModelDownloadBtn = document.getElementById( "speech-model-download" );
+const speechModelCancelBtn = document.getElementById( "speech-model-cancel" );
+const speechModelCloseBtn = document.getElementById( "speech-model-close" );
+
+const megabytes = bytes => Math.round( bytes / 1e6 );
+
+function renderSpeechModel( status ) {
+	const downloading = status.downloading;
+	speechModelProgress.classList.toggle( "hidden", !downloading );
+	speechModelProgress.max = status.total;
+	speechModelProgress.value = status.received;
+	speechModelError.textContent = status.error ?? "";
+	speechModelError.classList.toggle( "hidden", !status.error );
+	speechModelDownloadBtn.classList.toggle( "hidden", downloading || status.installed );
+	speechModelDownloadBtn.textContent = `Download (${ megabytes( status.total ) } MB)`;
+	speechModelCancelBtn.classList.toggle( "hidden", !downloading );
+	if ( downloading ) {
+		speechModelText.textContent = `Downloading the speech model… ${ megabytes( status.received ) } of ${ megabytes( status.total ) } MB. You can close this window; the download continues.`;
+	} else if ( status.installed ) {
+		speechModelText.textContent = "The speech model is installed. Voice scrolling runs on this computer, without the internet. Press Cmd/Ctrl+Shift+L to start.";
+	} else {
+		speechModelText.textContent = `Voice scrolling on this computer needs a one-time download of an English speech model (about ${ megabytes( status.total ) } MB). After that, nothing you say leaves your computer. To use Deepgram instead, choose Script > Speech Recognition > Deepgram (Online).`;
+	}
+	// Keep keyboard focus in the dialog, so Space and the arrows don't reach
+	// steady scroll behind it.
+	if ( !speechModelModal.classList.contains( "hidden" ) ) {
+		const primary = [ speechModelDownloadBtn, speechModelCancelBtn, speechModelCloseBtn ]
+			.find( btn => !btn.classList.contains( "hidden" ) );
+		if ( !speechModelModal.contains( document.activeElement ) || document.activeElement.classList.contains( "hidden" ) ) {
+			primary.focus();
+		}
+	}
+}
+
+function showSpeechModelModal() {
+	speechModelModal.classList.remove( "hidden" );
+	window.electron.speechModelStatus();
+}
+
+function hideSpeechModelModal() {
+	speechModelModal.classList.add( "hidden" );
+}
+
+window.electron.onSpeechModel( renderSpeechModel );
+window.electron.onShowSpeechModelDialog( showSpeechModelModal );
+speechModelDownloadBtn.addEventListener( "click", () => window.electron.speechModelDownload() );
+speechModelCancelBtn.addEventListener( "click", () => window.electron.speechModelCancel() );
+speechModelCloseBtn.addEventListener( "click", hideSpeechModelModal );
+document.addEventListener( "keydown", ( e ) => {
+	if ( e.key === "Escape" && !speechModelModal.classList.contains( "hidden" ) ) {
+		hideSpeechModelModal();
+	}
+} );
+
+// Switching engines stops voice scrolling; the next start uses the new one.
+window.electron.onSpeechEngine( ( engine ) => {
+	if ( autoScrollActive || autoScrollStarting ) {
+		stopAutoScrollSession();
+	}
+	showTransientHint( engine === "local" ? "Speech recognition: on this computer" : "Speech recognition: Deepgram", NOTICE_MS );
 } );
 
 // --- Google Doc modal ---

@@ -9,7 +9,7 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 - Opens Word (`.docx`), PDF, and RTF files as well as markdown, text, and HTML
 - Opens Google Docs from a share link, with an offline copy
 - Steady scroll — glide the script at a set words-per-minute pace, no microphone needed
-- Voice-driven auto-scroll — speak your script and the prompter follows you, powered by [Deepgram](https://deepgram.com/)
+- Voice-driven auto-scroll — speak your script and the prompter follows you, using speech recognition on your computer (no internet needed) or [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
 - Adjustable background opacity
 - Font size is persisted across sessions
@@ -71,13 +71,16 @@ The pace ranges from 60 to 300 words per minute and starts at 140. Steady scroll
 
 ### Voice-Driven Auto-Scroll
 
-The teleprompter can listen to you and scroll the script automatically as you speak. No keyboard, remote, or foot pedals required! Speech is transcribed by [Deepgram](https://deepgram.com/) and the recognized words are matched against your script, so the prompter follows your real cadence and tolerates ad-libs and re-reads.
+The teleprompter can listen to you and scroll the script automatically as you speak. No keyboard, remote, or foot pedals required! Your speech is turned into text and the recognized words are matched against your script, so the prompter follows your real cadence and tolerates ad-libs and re-reads.
 
-#### Setup
+#### Choosing speech recognition
 
-1. Get a Deepgram API key from [console.deepgram.com](https://console.deepgram.com/) (a free tier is available).
-2. Open `Script > Set Deepgram API Key…` and paste in your key. The key is stored locally in the app's state file.
-3. Grant microphone access the first time you start auto-scroll.
+Pick where your speech is recognized in `Script > Speech Recognition`:
+
+- **On This Computer** (the default): speech recognition runs on your computer, so it works offline and nothing you say leaves your machine. The first time, it needs a one-time download of an English speech model (about 73 MB). Starting auto-scroll offers the download, or use `Script > Speech Recognition > Download Speech Model…`. `Remove Speech Model` deletes it again.
+- **Deepgram (Online)**: speech is sent to [Deepgram](https://deepgram.com/) for recognition. Get an API key from [console.deepgram.com](https://console.deepgram.com/) (a free tier is available), then open `Script > Set Deepgram API Key…` and paste it in. The key is stored locally in the app's state file. If you'd saved a Deepgram key before on-device recognition was added, the teleprompter keeps using Deepgram.
+
+The on-device model only understands English. Grant microphone access the first time you start auto-scroll.
 
 #### Auto-Scroll Usage
 

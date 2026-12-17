@@ -2,7 +2,16 @@ import { Menu, dialog } from "electron";
 import path from "node:path";
 import { SCRIPT_EXTENSIONS } from "./utils/content.js";
 
+// State and actions owned by main.js, read on every rebuild so checked items
+// always match the current settings.
+let menuOptions = {};
+
+export function setMenuOptions( options ) {
+	menuOptions = options;
+}
+
 export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
+	const speechEngine = menuOptions.speechEngine?.() ?? "local";
 	const isMac = process.platform === "darwin";
 
 	const recentSubmenu = recentFiles.map( filePath => ( {
@@ -186,6 +195,34 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 				click: () => {
 					browserWindow.webContents.send( "menuSelectMicrophone" );
 				}
+			},
+			{
+				label: "Speech Recognition",
+				submenu: [
+					{
+						label: "On This Computer",
+						type: "radio",
+						checked: speechEngine === "local",
+						click: () => menuOptions.setSpeechEngine?.( "local" )
+					},
+					{
+						label: "Deepgram (Online)",
+						type: "radio",
+						checked: speechEngine === "deepgram",
+						click: () => menuOptions.setSpeechEngine?.( "deepgram" )
+					},
+					{ type: "separator" },
+					{
+						label: "Download Speech Model…",
+						click: () => {
+							browserWindow.webContents.send( "showSpeechModelDialog" );
+						}
+					},
+					{
+						label: "Remove Speech Model",
+						click: () => menuOptions.removeSpeechModel?.()
+					}
+				]
 			},
 			{
 				label: "Set Deepgram API Key…",

@@ -10,7 +10,7 @@
 		"prestart": "pnpm build:editor",
 		"start": "electron .",
 		"prebuild": "pnpm build:editor",
-		"build": "pnpm dlx @electron/packager --overwrite ./ --out ./dist --ignore=\"/node_modules/\\.ignored\" --ignore=\"/node_modules/(electron|@electron|eslint)\"",
+		"build": "pnpm dlx @electron/packager --overwrite ./ --out ./dist --ignore=\"/node_modules/\\.ignored\" --ignore=\"/node_modules/(electron|@electron|eslint)\" --asar.unpackDir=\"**/node_modules/sherpa-onnx-*\"",
 		"lint": "eslint --fix"
 	},
 	"author": "David Neal <david@reverentgeek.com>",
@@ -37,6 +37,7 @@
 	"dependencies": {
 		"chokidar": "^6.0.1",
 		"mammoth": "^1.13.1",
+		"sherpa-onnx-node": "^2.0.4",
 		"showdown": "^2.1.0",
 		"unpdf": "^3.1.0"
 	},

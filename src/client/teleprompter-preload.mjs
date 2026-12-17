@@ -2,6 +2,18 @@ import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld( "electron", {
 	onContent: callback => ipcRenderer.on( "content", ( _event, content ) => callback( content ) ),
+	// On-device speech recognition (speech.js)
+	speechStart: options => ipcRenderer.send( "speechStart", options ),
+	speechStop: session => ipcRenderer.send( "speechStop", session ),
+	sendSpeechAudio: samples => ipcRenderer.send( "speechAudio", samples ),
+	onSpeechWords: callback => ipcRenderer.on( "speechWords", ( _event, heard ) => callback( heard ) ),
+	onSpeechState: callback => ipcRenderer.on( "speechState", ( _event, state ) => callback( state ) ),
+	speechModelStatus: () => ipcRenderer.send( "speechModelStatus" ),
+	speechModelDownload: () => ipcRenderer.send( "speechModelDownload" ),
+	speechModelCancel: () => ipcRenderer.send( "speechModelCancel" ),
+	onSpeechModel: callback => ipcRenderer.on( "speechModel", ( _event, status ) => callback( status ) ),
+	onShowSpeechModelDialog: callback => ipcRenderer.on( "showSpeechModelDialog", () => callback() ),
+	onSpeechEngine: callback => ipcRenderer.on( "speechEngine", ( _event, engine ) => callback( engine ) ),
 	onNotice: callback => ipcRenderer.on( "notice", ( _event, text ) => callback( text ) ),
 	openGoogleDoc: ( link, request ) => ipcRenderer.send( "openGoogleDoc", link, request ),
 	reloadGoogleDoc: () => ipcRenderer.send( "reloadGoogleDoc" ),

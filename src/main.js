@@ -4,7 +4,8 @@ import fs from "node:fs/promises";
 import chokidar from "chokidar";
 import stateFactory from "./utils/state.js";
 import { convertMarkdown, isEditableFile, readAndConvertScript, readRawMarkdown } from "./utils/content.js";
-import { buildMenus } from "./menus.js";
+import { buildMenus, setMenuOptions } from "./menus.js";
+import { createSpeech } from "./speech.js";
 import { createGoogleDocs } from "./google-docs.js";
 
 const __dirname = import.meta.dirname; // eslint-disable-line n/no-unsupported-features/node-builtins
@@ -22,8 +23,13 @@ const defaultConfig = {
 	autoScrollSpeed: 1,
 	audioDeviceId: null,
 	readingLine: 0.33,
-	steadyScrollWpm: 140
+	steadyScrollWpm: 140,
+	// "local" (on this computer) or "deepgram" (online, needs an API key).
+	// Unset means: Deepgram if a key is saved, otherwise local.
+	speechEngine: null
 };
+
+const SPEECH_ENGINES = new Set( [ "local", "deepgram" ] );
 
 const stateManager = stateFactory( defaultConfig );
 // Scripts from Google Docs links, downloaded into the app's folder.
@@ -39,6 +45,7 @@ let currentAutoScrollSpeed = defaultConfig.autoScrollSpeed;
 let currentAudioDeviceId = null;
 let currentReadingLine = defaultConfig.readingLine;
 let currentSteadyScrollWpm = defaultConfig.steadyScrollWpm;
+let currentSpeechEngine = "local";
 let recentFiles = [];
 let currentFilePath = null;
 let hasUnsavedChanges = false;
@@ -69,7 +76,8 @@ const saveState = async ( win ) => {
 		autoScrollSpeed: currentAutoScrollSpeed,
 		audioDeviceId: currentAudioDeviceId,
 		readingLine: currentReadingLine,
-		steadyScrollWpm: currentSteadyScrollWpm
+		steadyScrollWpm: currentSteadyScrollWpm,
+		speechEngine: currentSpeechEngine
 	} );
 };
 
@@ -233,6 +241,11 @@ app.whenReady().then( async () => {
 	currentAudioDeviceId = state.audioDeviceId || null;
 	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
 	currentSteadyScrollWpm = state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm;
+	// Anyone already using Deepgram stays on it; everyone else starts on the
+	// on-device engine.
+	currentSpeechEngine = SPEECH_ENGINES.has( state.speechEngine )
+		? state.speechEngine
+		: ( currentDeepgramApiKey ? "deepgram" : "local" );
 
 	ipcMain.on( "fontSize", ( _event, size ) => {
 		currentFontSize = size;
@@ -264,7 +277,25 @@ app.whenReady().then( async () => {
 		}
 	} );
 
+	const speechRef = {};
+	setMenuOptions( {
+		speechEngine: () => currentSpeechEngine,
+		setSpeechEngine: engine => setSpeechEngine( engine ),
+		removeSpeechModel: () => speechRef.speech?.removeModel()
+	} );
+
 	const { win, openScriptFile, watchScriptFile, refreshGoogleDoc } = createWindow( state );
+	const speech = createSpeech( { win, workerPath: path.join( __dirname, "speech-worker.js" ) } );
+	speechRef.speech = speech;
+
+	async function setSpeechEngine( engine ) {
+		if ( !SPEECH_ENGINES.has( engine ) || engine === currentSpeechEngine ) return;
+		currentSpeechEngine = engine;
+		await saveState( win );
+		buildMenus( win, openScriptFile, recentFiles );
+		// A session on the old engine stops; the next start uses the new one.
+		win.webContents.send( "speechEngine", engine );
+	}
 
 	// `request` is the dialog's own number for this open, echoed in the
 	// result so the dialog can ignore results from earlier, cancelled opens.
@@ -412,9 +443,12 @@ app.whenReady().then( async () => {
 		win.close();
 	} );
 
+	// Everything the renderer needs to start voice scrolling.
 	ipcMain.on( "getDeepgramKey", () => {
 		win.webContents.send( "deepgramKey", {
+			engine: currentSpeechEngine,
 			key: currentDeepgramApiKey,
+			modelInstalled: speech.modelStatus().installed,
 			error: currentDeepgramApiKey ? null : "No Deepgram API key saved."
 		} );
 	} );
@@ -422,6 +456,11 @@ app.whenReady().then( async () => {
 	ipcMain.on( "setDeepgramKey", async ( _event, key ) => {
 		const trimmed = typeof key === "string" ? key.trim() : "";
 		currentDeepgramApiKey = trimmed || null;
+		// Saving a key while on-device recognition isn't set up means the user
+		// wants Deepgram; otherwise starting would keep offering the download.
+		if ( currentDeepgramApiKey && currentSpeechEngine === "local" && !speech.modelStatus().installed ) {
+			await setSpeechEngine( "deepgram" );
+		}
 		await saveState( win );
 		win.webContents.send( "deepgramKeySaved", { hasKey: !!currentDeepgramApiKey } );
 	} );
