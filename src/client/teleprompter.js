@@ -319,6 +319,9 @@ function discardAndExitEditor() {
 	if ( !isEditMode ) return;
 	isEditMode = false;
 	isNewFile = false;
+	// The editor still holds the discarded text; reload the file on next Cmd+E
+	// and keep Save As from writing it.
+	editorStale = true;
 
 	showPreview();
 	setDirty( false );

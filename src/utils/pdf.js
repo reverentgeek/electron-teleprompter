@@ -53,8 +53,12 @@ export function pageLines( items ) {
 
 export function linesToHtml( pages ) {
 	// Running headers and footers: the same line at the top or bottom of
-	// most pages.
-	const edges = lines => [ ...lines.slice( 0, 2 ), ...lines.slice( -2 ) ];
+	// most pages. On a short page the top and bottom two lines would be the
+	// whole page, so only its first and last lines count.
+	const edges = ( lines ) => {
+		const n = lines.length > 4 ? 2 : 1;
+		return [ ...new Set( [ ...lines.slice( 0, n ), ...lines.slice( -n ) ] ) ];
+	};
 	const seen = new Map();
 	for ( const lines of pages ) {
 		for ( const line of new Set( edges( lines ) ) ) {
