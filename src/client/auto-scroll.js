@@ -130,6 +130,7 @@ async function openDeepgram( { deepgramKey, stream, onWords, onStatus, signal } 
 	}
 
 	dgSocket.addEventListener( "message", ( event ) => {
+		if ( signal.aborted ) return;
 		let data;
 		try {
 			data = JSON.parse( event.data );
@@ -144,11 +145,11 @@ async function openDeepgram( { deepgramKey, stream, onWords, onStatus, signal } 
 	} );
 
 	dgSocket.addEventListener( "error", ( err ) => {
-		onStatus?.( { type: "error", error: err?.message || "websocket error" } );
+		if ( !signal.aborted ) onStatus?.( { type: "error", error: err?.message || "websocket error" } );
 	} );
 
 	dgSocket.addEventListener( "close", () => {
-		onStatus?.( { type: "closed" } );
+		if ( !signal.aborted ) onStatus?.( { type: "closed" } );
 	} );
 
 	const mimeType = MediaRecorder.isTypeSupported( "audio/webm;codecs=opus" )
@@ -254,7 +255,7 @@ async function openLocal( { stream, onWords, onStatus, signal } ) {
 // --- Session ---
 
 // engine: "local" (on this computer) or "deepgram" (online, needs deepgramKey).
-export async function startAutoScroll( { engine = "deepgram", deepgramKey, scriptEl, onStatus, onScroll, audioDeviceId } ) {
+export async function startAutoScroll( { engine = "deepgram", deepgramKey, scriptEl, onStatus, onScroll, audioDeviceId, wordFixes, filterWords } ) {
 	if ( activeCtx || pendingStart ) {
 		throw new Error( "Auto-scroll already active." );
 	}
@@ -272,15 +273,25 @@ export async function startAutoScroll( { engine = "deepgram", deepgramKey, scrip
 	let source = null;
 	try {
 		const wordIndex = buildWordIndex( scriptEl );
-		const aligner = createAligner( wordIndex.words );
+		const sectionStarts = [];
+		let heading = null;
+		wordIndex.ranges.forEach( ( range, index ) => {
+			const current = range.startContainer.parentElement?.closest( "h2" );
+			if ( current && current !== heading ) sectionStarts.push( index );
+			heading = current;
+		} );
+		const aligner = createAligner( wordIndex.words, { wordFixes, sectionStarts } );
 		aligner.setPosition( findWordAtViewport( wordIndex.ranges ) );
 
 		stream = await openMicrophone( audioDeviceId, onStatus );
 		throwIfAborted( signal );
 
 		const onWords = ( words ) => {
+			if ( signal.aborted ) return;
+			const spoken = filterWords ? filterWords( words ) : words;
+			if ( !spoken.length || signal.aborted ) return;
 			const prevPos = aligner.currentPosition();
-			for ( const word of words ) {
+			for ( const word of spoken ) {
 				aligner.addRecognized( word );
 			}
 			const newPos = aligner.step();
@@ -288,13 +299,13 @@ export async function startAutoScroll( { engine = "deepgram", deepgramKey, scrip
 			if ( moved ) {
 				onScroll?.( newPos, wordIndex.ranges );
 			}
-			onStatus?.( { type: "transcript", wordIdx: newPos, transcript: words.join( " " ), moved } );
+			if ( !signal.aborted ) onStatus?.( { type: "transcript", wordIdx: newPos, transcript: words.join( " " ), moved } );
 		};
 		const open = engine === "local" ? openLocal : openDeepgram;
 		source = await open( { deepgramKey, stream, onWords, onStatus, signal } );
 		throwIfAborted( signal );
 
-		activeCtx = { stream, source, wordIndex };
+		activeCtx = { stream, source, abort };
 		onStatus?.( { type: "started", wordCount: wordIndex.words.length } );
 
 		return {
@@ -307,6 +318,7 @@ export async function startAutoScroll( { engine = "deepgram", deepgramKey, scrip
 			wordIndex
 		};
 	} catch ( err ) {
+		abort.abort();
 		source?.close();
 		stopTracks( stream );
 		throw err;
@@ -318,7 +330,8 @@ export async function startAutoScroll( { engine = "deepgram", deepgramKey, scrip
 export async function stopAutoScroll() {
 	pendingStart?.abort();
 	if ( !activeCtx ) return;
-	const { stream, source } = activeCtx;
+	const { stream, source, abort } = activeCtx;
+	abort.abort();
 	activeCtx = null;
 	cancelScroll();
 	source.close();

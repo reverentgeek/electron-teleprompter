@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:;">
+	<title>Teleprompter Controls</title>
+	<link rel="stylesheet" href="pad.css">
+</head>
+<body><main>
+	<h1>Teleprompter</h1>
+	<section><button data-action="steady">Steady scroll</button><button data-action="voice">Voice follow</button></section>
+	<section><button data-action="slower">Slower</button><button data-action="faster">Faster</button></section>
+	<section><button data-action="previous">Previous</button><button data-action="next">Next</button></section>
+	<section><button data-action="top">Top</button><button data-action="up">Scroll up</button><button data-action="down">Scroll down</button></section>
+	<aside id="phone-info" hidden><h2>Phone remote</h2><img alt="Phone remote QR code"><p></p><button id="stop-phone">Turn off phone remote</button></aside>
+</main><script src="pad.js"></script></body>
+</html>

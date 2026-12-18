@@ -38,6 +38,8 @@ let rate = 0;
 let lastTs = 0;
 let lastSetY = null;
 let holdUntil = 0;
+let paused = false;
+let progressCallback = null;
 
 export function setWpm( value ) {
 	if ( Number.isFinite( value ) ) {
@@ -134,6 +136,11 @@ function targetRate() {
 }
 
 function tick( ts ) {
+	if ( paused ) {
+		lastTs = ts;
+		rafId = requestAnimationFrame( tick );
+		return;
+	}
 	const dt = lastTs ? Math.min( MAX_DT, ( ts - lastTs ) / 1000 ) : 0;
 	lastTs = ts;
 
@@ -153,6 +160,9 @@ function tick( ts ) {
 	pos += rate * dt;
 	const maxY = document.documentElement.scrollHeight - window.innerHeight;
 	window.scrollTo( 0, pos );
+	progressCallback?.();
+	// A directive callback may stop scrolling from inside this frame.
+	if ( rafId === null ) return;
 	lastSetY = window.scrollY;
 	// The end: the last word has reached the reading line (don't crawl through
 	// the blank padding after it), or there's nowhere left to scroll.
@@ -166,10 +176,11 @@ function tick( ts ) {
 	rafId = requestAnimationFrame( tick );
 }
 
-export function startSteadyScroll( { el, wordsPerMinute, onFinished } ) {
+export function startSteadyScroll( { el, wordsPerMinute, onFinished, onProgress } ) {
 	stopSteadyScroll();
 	scriptEl = el;
 	onEnd = onFinished;
+	progressCallback = onProgress ?? null;
 	setWpm( wordsPerMinute );
 	recalculate();
 	rate = targetRate();
@@ -177,6 +188,7 @@ export function startSteadyScroll( { el, wordsPerMinute, onFinished } ) {
 	lastSetY = null;
 	lastTs = 0;
 	holdUntil = 0;
+	paused = false;
 	rafId = requestAnimationFrame( tick );
 }
 
@@ -186,4 +198,13 @@ export function stopSteadyScroll() {
 		rafId = null;
 	}
 	onEnd = null;
+	progressCallback = null;
+	paused = false;
+}
+
+export function pauseSteadyScroll() {
+	if ( rafId !== null ) paused = true;
+}
+export function resumeSteadyScroll() {
+	paused = false;
 }

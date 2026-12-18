@@ -34,6 +34,11 @@ import {
 } from "./sentence-highlight.js";
 import { setFocusBand, updateFocusBand, moveFocusBand } from "./focus-band.js";
 
+import { setupReadingOptions } from "./reading-options.js";
+import { setupControls, chooseMarker } from "./controls.js";
+import { setupPacing } from "./directives.js";
+import { createVoiceCommands } from "./voice-commands.js";
+
 let scriptIndex = 0;
 const md = document.getElementById( "md" );
 
@@ -79,7 +84,7 @@ let mirrored = false;
 
 function setMirrored( value, save = true ) {
 	mirrored = value;
-	document.body.style.transform = mirrored ? "scaleX(-1)" : "";
+	md.style.transform = mirrored ? "scaleX(-1)" : "";
 	if ( save ) {
 		window.electron.saveMirrored( mirrored );
 	}
@@ -135,6 +140,7 @@ const micCancelBtn = document.getElementById( "mic-modal-cancel" );
 
 // --- Auto-scroll state ---
 let autoScrollActive = false;
+let voicePaused = false;
 let autoScrollStarting = false;
 // Bumped on every start and stop, so a start that's still connecting when
 // it's cancelled can tell it's stale and shut itself down.
@@ -154,6 +160,113 @@ const MANUAL_SCROLL_SYNC_MS = 300;
 const SPEED_HINT_MS = 1500;
 // Steady scroll pauses this long after the reader scrolls by hand.
 const STEADY_MANUAL_HOLD_MS = 600;
+
+const reading = setupReadingOptions( {
+	root: md,
+	onSave: value => window.electron.savePreferences( "readingOptions", value ),
+	onLayoutChange: () => {
+		if ( isSteadyRunning() ) recalculateSteady();
+		refreshReadingAids();
+	}
+} );
+const controls = setupControls( {
+	onSave: value => window.electron.savePreferences( "controlOptions", value ),
+	onAction: controlAction
+} );
+const pacing = setupPacing( {
+	root: md,
+	onNotice: ( { type, remaining, name } ) => {
+		if ( type === "marker" ) showTransientHint( name, 1500 );
+		if ( type === "target" ) setIndicator( steadyIndicatorText() );
+		if ( type === "pause" || type === "countdown" ) {
+			setIndicator( remaining > 0 ? `Paused · ${ Math.ceil( remaining ) }s` : steadyIndicatorText() );
+		}
+	},
+	onStop: () => {
+		stopSteadySession();
+		showTransientHint( "Paused · Space to continue", 3000 );
+	}
+} );
+
+function setReadingMode( mode ) {
+	reading.setRunning( mode !== "idle" );
+	pacing.setMode( mode );
+	refreshReadingAids();
+}
+
+function dialogOpen() {
+	return !!document.querySelector( "dialog[open], .modal:not(.hidden)" );
+}
+
+window.electron.onPreferences( ( { readingOptions, controlOptions, showPacing } ) => {
+	reading.apply( readingOptions );
+	controls.apply( controlOptions );
+	pacing.setEnabled( showPacing );
+} );
+window.electron.onShowPacing( pacing.setEnabled );
+window.electron.onOptionsDialog( ( name ) => {
+	if ( dialogOpen() ) return;
+	if ( name === "reading" ) reading.open();
+	if ( name === "controls" ) controls.open();
+	if ( name === "marker" && !isEditMode ) {
+		if ( !chooseMarker( md, ( marker ) => {
+			noteManualScroll();
+			pacing.jumpToMarker( marker );
+		} ) ) showTransientHint( "Add {marker: name} to your script first", 3000 );
+	}
+} );
+window.electron.onControlAction( controlAction );
+
+function controlAction( action, section ) {
+	if ( isEditMode || dialogOpen() ) return;
+	if ( action === "steady" ) return toggleSteadySession();
+	if ( action === "voice" ) return toggleAutoScrollSession();
+	if ( action === "slower" || action === "faster" ) {
+		const change = action === "faster" ? "up" : "down";
+		if ( autoScrollActive ) adjustAutoScrollSpeed( change );
+		else adjustSteadyWpm( change );
+		return;
+	}
+	noteManualScroll();
+	if ( action === "up" || action === "down" ) {
+		window.scrollBy( 0, window.innerHeight * ( action === "up" ? -0.25 : 0.25 ) );
+	} else if ( action === "top" ) {
+		scriptIndex = 0;
+		window.scrollTo( 0, 0 );
+	} else {
+		// The reader may have moved several sections since the last key press.
+		const anchors = [ ...md.querySelectorAll( "a[name]" ) ].filter( a => /^\d+$/.test( a.name ) );
+		const current = anchors.findLast( a => a.getBoundingClientRect().top <= window.innerHeight * getReadingLine() );
+		if ( current ) scriptIndex = Number( current.name );
+		const next = action === "section" ? section - 1 : scriptIndex + ( action === "next" ? 1 : -1 );
+		if ( next >= 0 && document.getElementsByName( next ).length ) {
+			scriptIndex = next;
+			previewManuallyScrolled = true;
+			jumpToSection( scriptIndex );
+		}
+	}
+}
+
+function voiceIndicator() {
+	return voicePaused ? "Paused · Mic on" : "Listening";
+}
+
+function handleVoiceCommand( { type, number } ) {
+	if ( !autoScrollActive || dialogOpen() ) return;
+	if ( type === "pause" || type === "resume" ) {
+		voicePaused = type === "pause";
+		cancelScroll();
+		reading.setRunning( !voicePaused );
+		if ( !voicePaused ) autoScrollHandle?.syncToViewport();
+		setIndicator( voiceIndicator() );
+	} else if ( type === "resync" ) {
+		cancelScroll();
+		autoScrollHandle?.syncToViewport();
+		showTransientHint( "Synced to reading line", 1500 );
+	} else {
+		controlAction( type === "back" ? "previous" : type, number );
+	}
+}
 
 // Track manual scrolling in preview mode
 let ignoreNextScroll = false;
@@ -210,6 +323,11 @@ function isSteadyControlKey( e ) {
 }
 
 document.addEventListener( "keydown", ( e ) => {
+	if ( dialogOpen() || isEditMode || isFormField( e.target ) ) return;
+	if ( controls.handleKey( e ) ) {
+		e.stopImmediatePropagation();
+		return;
+	}
 	if ( SCROLL_KEYS.has( e.key ) && !isMenuChord( e ) && !isSteadyControlKey( e ) ) noteManualScroll();
 }, true );
 
@@ -477,7 +595,7 @@ document.addEventListener( "keydown", ( event ) => {
 	if ( isEditMode ) return;
 	// Don't preventDefault: on Windows/Linux that would swallow the menu accelerator.
 	if ( isMenuChord( event ) ) return;
-	if ( isFormField( event.target ) ) return;
+	if ( dialogOpen() || isFormField( event.target ) ) return;
 
 	if ( isSteadyControlKey( event ) ) {
 		event.preventDefault();
@@ -491,21 +609,10 @@ document.addEventListener( "keydown", ( event ) => {
 		previewManuallyScrolled = true;
 	} else if ( event.key === "ArrowRight" ) {
 		event.preventDefault();
-		// Advance to next section
-		const sections = document.getElementsByName( scriptIndex + 1 );
-		if ( sections.length > 0 ) {
-			scriptIndex++;
-			previewManuallyScrolled = true;
-			jumpToSection( scriptIndex );
-		}
+		controlAction( "next" );
 	} else if ( event.key === "ArrowLeft" ) {
 		event.preventDefault();
-		// Go back to previous section
-		if ( scriptIndex > 0 ) {
-			scriptIndex--;
-			previewManuallyScrolled = true;
-			jumpToSection( scriptIndex );
-		}
+		controlAction( "previous" );
 	} else if ( ( event.metaKey || event.ctrlKey ) && !event.shiftKey && ( event.key === "=" || event.key === "+" ) ) {
 		event.preventDefault();
 		setFontSize( fontSize + FONT_SIZE_STEP );
@@ -555,12 +662,19 @@ if ( resizeHandle ) {
 	} );
 }
 
+function decorateScript() {
+	reading.decorate();
+	markStageDirections( md );
+	pacing.decorate();
+	pacing.setLastWord( indexSentences( md ) );
+}
+decorateScript();
+
 // Handle content loaded from main process
 window.electron.onContent( ( content ) => {
 	if ( md ) {
 		md.innerHTML = content;
-		markStageDirections( md );
-		indexSentences( md );
+		decorateScript();
 		requestAnimationFrame( refreshReadingAids );
 		if ( pendingScrollToCursor ) {
 			pendingScrollToCursor = false;
@@ -583,7 +697,7 @@ window.electron.onContent( ( content ) => {
 	}
 	// Reloaded HTML invalidates the word index; stop auto-scroll if active.
 	stopSteadySession();
-	if ( autoScrollActive ) {
+	if ( autoScrollActive || autoScrollStarting ) {
 		stopAutoScrollSession();
 	}
 } );
@@ -651,20 +765,31 @@ async function tryStartFlow() {
 	}
 
 	autoScrollConnecting = true;
+	const { voiceCommands, wordFixes } = controls.getSettings();
+	const filter = voiceCommands && createVoiceCommands( { onCommand: handleVoiceCommand } );
 	try {
 		autoScrollHandle = await startAutoScroll( {
 			engine,
 			deepgramKey: dgKey.key,
 			scriptEl: md,
 			audioDeviceId,
+			wordFixes,
+			filterWords: ( words ) => {
+				if ( cancelled() ) return [];
+				const spoken = filter ? filter( words ) : words;
+				return voicePaused ? [] : spoken;
+			},
 			onStatus: ( status ) => {
+				if ( cancelled() ) return;
 				if ( status.type === "closed" || status.type === "error" ) {
-					if ( autoScrollActive ) stopAutoScrollSession();
+					if ( autoScrollActive || autoScrollStarting ) stopAutoScrollSession();
 				} else if ( status.type === "device-fallback" ) {
 					showTransientHint( "Saved mic unavailable — using default", 2500 );
 				}
 			},
-			onScroll: handleAutoScrollPosition
+			onScroll: ( ...args ) => {
+				if ( !cancelled() && autoScrollActive ) handleAutoScrollPosition( ...args );
+			}
 		} );
 		if ( cancelled() ) {
 			// Stopped (or steady scroll started) while connecting.
@@ -674,15 +799,18 @@ async function tryStartFlow() {
 		}
 		autoScrollActive = true;
 		autoScrollStarting = false;
+		voicePaused = false;
+		setReadingMode( "voice" );
+		autoScrollHandle.syncToViewport();
 		lastManualScrollTs = 0;
-		setIndicator( "Listening" );
+		setIndicator( voiceIndicator() );
 	} catch ( err ) {
 		if ( cancelled() ) return;
 		autoScrollStarting = false;
 		console.error( "[auto-scroll] start failed", err );
 		setIndicator( "Error", "error" );
 		setTimeout( () => {
-			if ( !autoScrollActive ) setIndicator( null );
+			if ( !autoScrollActive && !autoScrollStarting && !isSteadyRunning() ) setIndicator( null );
 		}, 3000 );
 		alert( `Failed to start auto-scroll: ${ err.message }` );
 	} finally {
@@ -694,12 +822,12 @@ async function stopAutoScrollSession() {
 	if ( !autoScrollActive && !autoScrollStarting ) return;
 	autoScrollActive = false;
 	autoScrollStarting = false;
+	voicePaused = false;
+	setReadingMode( "idle" );
 	autoScrollSessionId++;
 	autoScrollHandle = null;
 	clearTimeout( manualScrollSyncTimer );
 	setIndicator( null );
-	// The highlight goes back to following the reading line.
-	refreshReadingAids();
 	try {
 		await stopAutoScroll();
 	} catch ( err ) {
@@ -974,7 +1102,7 @@ function showTransientHint( text, durationMs ) {
 	speedHintTimer = setTimeout( () => {
 		speedHintTimer = null;
 		if ( autoScrollActive ) {
-			setIndicator( "Listening" );
+			setIndicator( voiceIndicator() );
 		} else if ( autoScrollStarting ) {
 			setIndicator( "Connecting…", "connecting" );
 		} else if ( isSteadyRunning() ) {
@@ -1026,10 +1154,14 @@ function startSteadySession() {
 	if ( autoScrollActive || autoScrollStarting ) {
 		stopAutoScrollSession();
 	}
+	setReadingMode( "steady" );
 	startSteadyScroll( {
 		el: md,
+		onProgress: pacing.poll,
 		wordsPerMinute: getWpm(),
 		onFinished: () => {
+			setReadingMode( "idle" );
+			pacing.finish();
 			setIndicator( null );
 			showTransientHint( "End of script", END_OF_SCRIPT_HINT_MS );
 		}
@@ -1040,6 +1172,7 @@ function startSteadySession() {
 function stopSteadySession() {
 	if ( !isSteadyRunning() ) return;
 	stopSteadyScroll();
+	setReadingMode( "idle" );
 	setIndicator( null );
 }
 
@@ -1133,8 +1266,7 @@ function applyReadingLine( value, save = true ) {
 function showReadingLineMarker() {
 	if ( !readingLineMarker ) return;
 	readingLineMarker.classList.remove( "hidden" );
-	// The mirror transform on <body> makes it the containing block for fixed
-	// elements, so measure where top: 0 lands and offset from there.
+	// Measure where the marker lands before applying its offset.
 	readingLineMarker.style.top = "0px";
 	const originY = readingLineMarker.getBoundingClientRect().top;
 	readingLineMarker.style.top = `${ getReadingLine() * window.innerHeight - originY }px`;

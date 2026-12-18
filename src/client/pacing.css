@@ -1,0 +1,18 @@
+/* Directives remain readable but visually distinct from spoken text. */
+#md .directive { opacity: 0.62; font-style: italic; }
+.pacing-indicator {
+	position: fixed;
+	left: 50%;
+	bottom: 12px;
+	transform: translateX(-50%);
+	max-width: calc(100vw - 24px);
+	padding: 6px 10px;
+	border-radius: 5px;
+	background: rgb(0 0 0 / 78%);
+	color: #fff;
+	font: 13px/1.35 sans-serif;
+	text-align: center;
+	pointer-events: none;
+	z-index: 20;
+}
+.pacing-indicator[hidden] { display: none; }

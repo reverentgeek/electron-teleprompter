@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, globalShortcut, ipcMain, screen } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, net, screen } from "electron";
 import path from "node:path";
 import fs from "node:fs/promises";
 import chokidar from "chokidar";
 import stateFactory from "./utils/state.js";
 import { convertMarkdown, isEditableFile, readAndConvertScript, readRawMarkdown } from "./utils/content.js";
 import { buildMenus, setMenuOptions } from "./menus.js";
+import { createRemote } from "./remote.js";
 import { createSpeech } from "./speech.js";
 import { createGoogleDocs } from "./google-docs.js";
 import { centreIn, displayLabels, keepOnScreen } from "./utils/window-placement.js";
@@ -38,9 +39,10 @@ const SPEECH_ENGINES = new Set( [ "local", "deepgram" ] );
 
 const stateManager = stateFactory( defaultConfig );
 // Scripts from Google Docs links, downloaded into the app's folder.
-const googleDocs = createGoogleDocs( { dir: app.getPath( "userData" ) } );
+const googleDocs = createGoogleDocs( { dir: app.getPath( "userData" ), fetchFile: ( ...args ) => net.fetch( ...args ) } );
 let watcher;
 let watcherPaused = false;
+let watcherGeneration = 0;
 
 let currentFontSize = defaultConfig.fontSize;
 let currentOpacity = defaultConfig.opacity;
@@ -54,6 +56,10 @@ let currentSpeechEngine = "local";
 let currentAlwaysOnTop = defaultConfig.alwaysOnTop;
 let currentSentenceHighlight = defaultConfig.sentenceHighlight;
 let currentFocusBand = defaultConfig.focusBand;
+let readingOptions = {};
+let controlOptions = {};
+let showPacing = false;
+let remote;
 const FOCUS_BAND_LEVELS = new Set( [ "off", "light", "medium", "strong" ] );
 const displayOptions = () => ( { sentenceHighlight: currentSentenceHighlight, focusBand: currentFocusBand } );
 // Not saved: the app always starts with the window taking clicks.
@@ -76,7 +82,7 @@ const saveState = async ( win ) => {
 	const position = win.getPosition();
 	const size = win.getSize();
 
-	stateManager.writeAppState( {
+	await stateManager.writeAppState( {
 		width: size[0],
 		height: size[1],
 		x: position[0],
@@ -93,7 +99,10 @@ const saveState = async ( win ) => {
 		speechEngine: currentSpeechEngine,
 		alwaysOnTop: currentAlwaysOnTop,
 		sentenceHighlight: currentSentenceHighlight,
-		focusBand: currentFocusBand
+		focusBand: currentFocusBand,
+		readingOptions,
+		controlOptions,
+		showPacing
 	} );
 };
 
@@ -132,6 +141,7 @@ const createWindow = ( state ) => {
 		win.webContents.send( "readingLine", state.readingLine ?? defaultConfig.readingLine );
 		win.webContents.send( "steadyScrollWpm", state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm );
 		win.webContents.send( "displayOptions", displayOptions() );
+		win.webContents.send( "preferences", { readingOptions, controlOptions, showPacing } );
 	} );
 
 	win.on( "close", async ( event ) => {
@@ -164,16 +174,18 @@ const createWindow = ( state ) => {
 	} );
 
 	async function watchScriptFile( scriptFile ) {
+		const generation = ++watcherGeneration;
 		if ( watcher ) {
 			await watcher.close();
 		}
+		if ( generation !== watcherGeneration ) return;
 		watcherPaused = false;
 		watcher = chokidar.watch( scriptFile );
 		watcher.on( "change", async () => {
-			if ( watcherPaused ) return;
+			if ( watcherPaused || generation !== watcherGeneration ) return;
 			const md = await readAndConvertScript( scriptFile );
 			// The file can be mid-write (Word saves in steps); keep the last good copy.
-			if ( md ) {
+			if ( md && !watcherPaused && generation === watcherGeneration ) {
 				win.webContents.send( "content", md );
 			}
 		} );
@@ -200,8 +212,7 @@ const createWindow = ( state ) => {
 			} else if ( result.response === 2 ) {
 				return null;
 			}
-			// Don't Save — proceed
-			hasUnsavedChanges = false;
+			// Keep dirty state until the replacement is successfully converted.
 		}
 
 		const md = await readAndConvertScript( scriptFile );
@@ -211,6 +222,7 @@ const createWindow = ( state ) => {
 		await new Promise( resolve => setImmediate( resolve ) );
 		if ( generation !== openGeneration ) return null;
 		if ( md ) {
+			hasUnsavedChanges = false;
 			currentFilePath = scriptFile;
 			win.webContents.send( "scriptFile", scriptFile, isEditableFile( scriptFile ), fromGoogleDoc );
 			win.webContents.send( "content", md );
@@ -261,7 +273,7 @@ if ( !isFirstInstance ) {
 	app.quit();
 } else {
 	app.on( "second-instance", () => {
-		const win = BrowserWindow.getAllWindows()[0];
+		const win = BrowserWindow.getAllWindows().find( w => w.webContents.getURL().endsWith( "/teleprompter.html" ) );
 		if ( !win || win.isDestroyed() ) return;
 		if ( win.isMinimized() ) win.restore();
 		win.show();
@@ -281,6 +293,9 @@ app.whenReady().then( async () => {
 	currentAudioDeviceId = state.audioDeviceId || null;
 	currentReadingLine = state.readingLine ?? defaultConfig.readingLine;
 	currentSteadyScrollWpm = state.steadyScrollWpm ?? defaultConfig.steadyScrollWpm;
+	readingOptions = state.readingOptions ?? {};
+	controlOptions = state.controlOptions ?? {};
+	showPacing = state.showPacing === true;
 	currentAlwaysOnTop = state.alwaysOnTop ?? defaultConfig.alwaysOnTop;
 	currentSentenceHighlight = state.sentenceHighlight ?? defaultConfig.sentenceHighlight;
 	currentFocusBand = FOCUS_BAND_LEVELS.has( state.focusBand ) ? state.focusBand : defaultConfig.focusBand;
@@ -335,11 +350,46 @@ app.whenReady().then( async () => {
 		focusBand: () => currentFocusBand,
 		setDisplayOptions: options => setDisplayOptions( options ),
 		displays: () => listDisplays(),
-		moveToDisplay: id => moveToDisplay( id )
+		moveToDisplay: id => moveToDisplay( id ),
+		showPacing: () => showPacing,
+		setPacing: ( value ) => {
+			showPacing = value;
+			win.webContents.send( "showPacing", value );
+			saveState( win );
+		},
+		togglePad: () => remote.togglePad(),
+		phoneOn: () => remote?.isPhoneOn() ?? false,
+		togglePhone: async () => {
+			if ( !remote.isPhoneOn() ) {
+				const choice = await dialog.showMessageBox( win, {
+					buttons: [ "Start Phone Remote", "Cancel" ],
+					defaultId: 1,
+					cancelId: 1,
+					message: "Allow phone controls on this network?",
+					detail: "Use a trusted private network. Commands travel over unencrypted HTTP. Anyone with the pairing link can control scrolling and toggle the microphone. Close the control pad to disconnect."
+				} );
+				if ( choice.response !== 0 ) return;
+			}
+			await remote.togglePhone();
+		}
 	} );
 
 	const { win, openScriptFile, watchScriptFile, refreshGoogleDoc } = createWindow( state );
 	windowRef.win = win;
+	remote = createRemote( { win, onAction: action => win.webContents.send( "controlAction", action ) } );
+	remote.onPhoneChange( ( _enabled, error ) => {
+		if ( win.isDestroyed() ) return;
+		if ( error ) win.webContents.send( "notice", error );
+		buildMenus( win, openScriptFile, recentFiles );
+	} );
+	win.once( "closed", () => remote.close() );
+	ipcMain.on( "savePreferences", ( event, key, value ) => {
+		if ( event.sender !== win.webContents || !value || typeof value !== "object" ) return;
+		if ( key === "readingOptions" ) readingOptions = value;
+		else if ( key === "controlOptions" ) controlOptions = value;
+		else return;
+		saveState( win );
+	} );
 	// Now the current display can be checked.
 	buildMenus( win, openScriptFile, recentFiles );
 	const speech = createSpeech( { win, workerPath: path.join( __dirname, "speech-worker.js" ) } );
@@ -472,10 +522,10 @@ app.whenReady().then( async () => {
 		const generation = openGeneration;
 		const reply = result => win.webContents.send( "googleDocResult", { request, ...result } );
 		try {
-			const { file } = await googleDocs.open( link );
+			const source = await googleDocs.open( link, () => generation === openGeneration );
 			// Cancelled, or another script was opened while downloading.
 			// openScriptFile() itself notices a cancel while it converts.
-			const opened = generation === openGeneration && await openScriptFile( file );
+			const opened = source && generation === openGeneration && await openScriptFile( source.file );
 			reply( opened ? { ok: true } : { ok: false, cancelled: true } );
 		} catch ( err ) {
 			console.log( "Google Docs:", err.message );

@@ -12,8 +12,8 @@ Electron Teleprompter is a desktop app that displays markdown/HTML as a transluc
 - **Build:** `npm run build` (uses `@electron/packager`, outputs to `dist/`)
 - **Build editor bundle:** `npm run build:editor` (esbuild bundles CodeMirror into `src/client/editor-bundle.js`)
 - **Lint:** `npm run lint` (ESLint with `--fix`, uses `eslint-config-reverentgeek`)
-- **Install deps:** `pnpm install` (pnpm v10.30.2 is the configured package manager)
-- **No test suite** — there are no tests configured
+- **Install deps:** `pnpm install` (pnpm v12.30.1 is the configured package manager)
+- **Tests:** `pnpm test` runs Node regression tests under `test/`.
 
 ## Architecture
 
@@ -27,9 +27,11 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 **Speech recognition:** voice auto-scroll has two engines, chosen by the `speechEngine` setting ("local" or "deepgram"; Script > Speech Recognition). `src/client/auto-scroll.js` opens the mic, then a source: Deepgram over a WebSocket, or on-device, where `mic-worklet.js` sends 16 kHz Float32 blocks over IPC to `src/speech.js`, which runs `src/speech-worker.js` (sherpa-onnx streaming Zipformer) in a `utilityProcess`. Recognized words from either go to the same aligner. Local messages carry a session number so a stopped session's words are ignored. The model (~73 MB) is downloaded on request by `src/model-store.js` from a pinned Hugging Face revision, checked by SHA-256, into `<userData>/speech-models/`.
 
-**Packaging native modules:** `sherpa-onnx-node` loads a platform package (`sherpa-onnx-<platform>-<arch>`) whose `.node` file links dylibs next to it, so the build unpacks `**/node_modules/sherpa-onnx-*` from the asar (`--asar.unpackDir`). The packager needs a flat `node_modules`, so `pnpm-workspace.yaml` sets `nodeLinker: hoisted` (pnpm 11+ ignores the old `.npmrc` setting).
+**Packaging native modules:** `sherpa-onnx-node` loads a platform package (`sherpa-onnx-<platform>-<arch>`) whose `.node` file links dylibs next to it, so the build unpacks `**/node_modules/sherpa-onnx-*` from the asar (`scripts/packaging.js`). The packager needs a flat `node_modules`, so `pnpm-workspace.yaml` sets `nodeLinker: hoisted` (pnpm 11+ ignores the old `.npmrc` setting).
 
 **Reading aids:** `src/client/sentence-highlight.js` highlights the current sentence with the CSS Custom Highlight API (no DOM changes). Its sentence index uses `buildWordIndex()` on `#md`, the same word numbering voice auto-scroll uses, so while listening `handleAutoScrollPosition()` lights the sentence after the last word heard; otherwise the scroll listener lights the sentence on the reading line. `src/client/focus-band.js` sets a window-sized `-webkit-mask-image` gradient on `#md`, moved on every scroll so the band stays at the reading line. Main keeps both settings (`sentenceHighlight`, `focusBand`) and sends `displayOptions`; `refreshReadingAids()` redraws after font size, reading line, resize, content and editor changes.
+
+**Script presentation and controls.** `teleprompter.js` coordinates renderer modules. `reading-options.js` manages the script-scoped CSS and production comments. Decorate comments, bracketed cues and directives before indexing the rendered words. `directives.js` monitors steady scroll, and `controls.js` handles preferences, key mappings and gamepad input. Voice commands are opt-in and filtered before alignment. The optional LAN remote in `remote.js` uses a separate pad window with a restricted preload. It starts only from an explicit menu action and closes with the pad.
 
 **Window placement:** `src/utils/window-placement.js` has pure functions (`keepOnScreen`, `centreIn`, `fitInside`, `displayLabels`). A saved position is checked against the connected displays at startup; after `display-added`/`display-removed`/`display-metrics-changed` (debounced 300 ms) the window is pulled fully inside the display it overlaps most, or centred on the primary display when it's on none. View > Move to Display centres it on the chosen display.
 

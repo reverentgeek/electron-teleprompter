@@ -1,11 +1,11 @@
 // Ported from Sightline Prompter (https://github.com/JoJo-1965/sightline-prompter),
 // MIT License, Copyright (c) 2026 Joanne Lockwood, SEE Change Happen Ltd.
 
-import { net } from "electron";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import fs from "node:fs/promises";
 import mammoth from "mammoth";
+import { createGenerationGate } from "./utils/generation.js";
 
 // Scripts from Google Docs links. The doc is downloaded as a Word file
 // (Google's own export, which keeps the headings) into the app's folder and
@@ -61,11 +61,12 @@ export class GoogleDocError extends Error {
 	}
 }
 
-export function createGoogleDocs( { dir } ) {
+export function createGoogleDocs( { dir, fetchFile = fetch } ) {
 	const folder = path.join( dir, "google-docs" );
 	const sourcesFile = path.join( folder, "sources.json" );
 	let sources = null; // { [id]: { file, title } }
 	const fetchedAt = new Map(); // id → when it was last downloaded
+	const requests = createGenerationGate(); // newest open/refresh per doc wins
 
 	async function load() {
 		if ( sources ) return sources;
@@ -80,7 +81,7 @@ export function createGoogleDocs( { dir } ) {
 	async function download( id ) {
 		let res;
 		try {
-			res = await net.fetch(
+			res = await fetchFile(
 				`https://docs.google.com/document/d/${ id }/export?format=docx`,
 				{ cache: "no-store" }
 			);
@@ -89,7 +90,6 @@ export function createGoogleDocs( { dir } ) {
 		}
 		if ( res.status === 404 ) throw new GoogleDocError( "missing" );
 		if ( res.status >= 500 ) throw new GoogleDocError( "unavailable" );
-		fetchedAt.set( id, Date.now() );
 		const type = res.headers.get( "content-type" ) ?? "";
 		// A doc that isn't shared sends you to the sign-in page instead.
 		if ( !res.ok || !type.includes( "officedocument" ) ) {
@@ -106,7 +106,7 @@ export function createGoogleDocs( { dir } ) {
 	// copy must be readable before it replaces the old one (the last good copy
 	// is what's used offline), and it's swapped in whole so the file watcher
 	// never sees it half-written.
-	async function save( file, bytes ) {
+	async function save( file, bytes, isCurrent = () => true ) {
 		try {
 			if ( ( await fs.readFile( file ) ).equals( bytes ) ) return false;
 		} catch {
@@ -122,6 +122,10 @@ export function createGoogleDocs( { dir } ) {
 		const temp = `${ file }.${ randomUUID() }.download`;
 		try {
 			await fs.writeFile( temp, bytes );
+			if ( !isCurrent() ) {
+				await fs.rm( temp, { force: true } );
+				return false;
+			}
 			await fs.rename( temp, file );
 		} catch ( err ) {
 			await fs.rm( temp, { force: true } );
@@ -131,16 +135,20 @@ export function createGoogleDocs( { dir } ) {
 	}
 
 	// Fetches a doc from its link: { file, title }.
-	async function open( link ) {
+	async function open( link, stillOpen = () => true ) {
 		const id = googleDocId( link );
 		if ( !id ) throw new GoogleDocError( "link" );
+		const generation = requests.begin( id );
 		await load();
 		const { bytes, title } = await download( id );
+		if ( !stillOpen() || !requests.isCurrent( id, generation ) ) return null;
 		// Each doc gets its own folder, named by its ID, so copies can't
 		// collide; the file inside keeps the doc's title for Open Recent.
 		const file = sources[id]?.file ?? path.join( folder, id, `${ safeName( title ) }.docx` );
-		await save( file, bytes );
+		await save( file, bytes, () => stillOpen() && requests.isCurrent( id, generation ) );
+		if ( !stillOpen() || !requests.isCurrent( id, generation ) ) return null;
 		await fs.mkdir( folder, { recursive: true } );
+		fetchedAt.set( id, Date.now() );
 		sources[id] = { file, title: title || path.basename( file, ".docx" ) };
 		await fs.writeFile( sourcesFile, JSON.stringify( sources, null, 2 ) );
 		return sources[id];
@@ -164,8 +172,12 @@ export function createGoogleDocs( { dir } ) {
 		if ( !force && Date.now() - ( fetchedAt.get( source.id ) ?? 0 ) < REFETCH_AFTER_MS ) {
 			return false;
 		}
+		const generation = requests.begin( source.id );
 		const { bytes } = await download( source.id );
-		return save( source.file, bytes );
+		if ( !requests.isCurrent( source.id, generation ) ) return false;
+		const changed = await save( source.file, bytes, () => requests.isCurrent( source.id, generation ) );
+		if ( requests.isCurrent( source.id, generation ) ) fetchedAt.set( source.id, Date.now() );
+		return changed;
 	}
 
 	return { open, sourceOf, refresh };

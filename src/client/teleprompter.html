@@ -9,6 +9,8 @@
 	<title>Electron Teleprompter</title>
 	<link rel="stylesheet" type="text/css" href="teleprompter.css">
 	<link rel="stylesheet" type="text/css" href="editor.css">
+	<link rel="stylesheet" href="reading-options.css">
+	<link rel="stylesheet" href="pacing.css">
 </head>
 
 <body>
@@ -46,7 +48,7 @@
 	<div id="api-key-modal" class="modal hidden">
 		<div class="modal-content">
 			<h3>Deepgram API Key</h3>
-			<p>Required for the auto-scroll feature. Get one at <span class="modal-hint">console.deepgram.com</span>. Stored locally in app state.</p>
+			<p>Used only for online speech recognition. Get one at <span class="modal-hint">console.deepgram.com</span>. Stored locally in app state.</p>
 			<input id="api-key-input" type="password" placeholder="dg_..." autocomplete="off" spellcheck="false">
 			<div class="modal-actions">
 				<button id="api-key-clear" type="button">Clear</button>

@@ -47,6 +47,7 @@ export function indexSentences( rootEl ) {
 		open = !SENTENCE_END.test( range.toString() );
 	} );
 	clearSentence();
+	return index.ranges.at( -1 );
 }
 
 export function setSentenceHighlight( on ) {

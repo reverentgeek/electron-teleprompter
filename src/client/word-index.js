@@ -12,42 +12,56 @@ import { normalizeWord } from "./aligner.js";
 const STAGE_DIRECTION_CLASS = "stage-direction";
 const STAGE_DIRECTION_REGEX = /\[[^[\]\n]+\]/g;
 // Code samples and links are left alone: their brackets aren't cues.
-const STAGE_DIRECTION_SKIP = "code, pre, a, script, style";
+const SKIP = "code, pre, a, script, style, .stage-direction, .production-comment, br, hr";
+const BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, div, blockquote, td, th, section";
 
 export function markStageDirections( rootEl ) {
 	if ( !rootEl ) return;
-	const walker = document.createTreeWalker( rootEl, NodeFilter.SHOW_TEXT, {
-		acceptNode: node =>
-			node.parentElement?.closest( `${ STAGE_DIRECTION_SKIP }, .${ STAGE_DIRECTION_CLASS }` )
-				? NodeFilter.FILTER_REJECT
-				: NodeFilter.FILTER_ACCEPT
-	} );
-	// Collect first: wrapping text while the walker is live would skip nodes.
-	const nodes = [];
-	let node;
-	while ( ( node = walker.nextNode() ) ) {
-		if ( node.nodeValue.includes( "[" ) ) nodes.push( node );
+	// A cue may cross emphasis but never a paragraph, link, code sample or directive.
+	let group = [];
+	let length = 0;
+	const groups = [];
+	function boundary() {
+		if ( group.length ) groups.push( group );
+		group = [];
+		length = 0;
 	}
-	for ( const textNode of nodes ) {
-		const text = textNode.nodeValue;
-		const matches = [ ...text.matchAll( STAGE_DIRECTION_REGEX ) ];
-		if ( !matches.length ) continue;
-		const fragment = document.createDocumentFragment();
-		let last = 0;
-		for ( const match of matches ) {
-			if ( match.index > last ) {
-				fragment.append( text.slice( last, match.index ) );
+	function visit( parent ) {
+		for ( const node of parent.childNodes ) {
+			if ( node.nodeType === Node.TEXT_NODE ) {
+				group.push( { node, start: length } );
+				length += node.length;
+			} else if ( node.nodeType === Node.ELEMENT_NODE ) {
+				if ( node.matches( SKIP ) ) {
+					boundary();
+					continue;
+				}
+				const block = node.matches( BLOCKS );
+				if ( block ) boundary();
+				visit( node );
+				if ( block ) boundary();
 			}
+		}
+	}
+	visit( rootEl );
+	boundary();
+	for ( const nodes of groups ) {
+		const text = nodes.map( entry => entry.node.nodeValue ).join( "" );
+		if ( !text.includes( "[" ) ) continue;
+		// Work backwards so inserting spans does not shift earlier offsets.
+		let i = nodes.length - 1;
+		for ( const match of [ ...text.matchAll( STAGE_DIRECTION_REGEX ) ].reverse() ) {
+			const end = match.index + match[0].length;
+			while ( nodes[i].start >= end ) i--;
+			const range = document.createRange();
+			range.setEnd( nodes[i].node, end - nodes[i].start );
+			while ( nodes[i].start > match.index ) i--;
+			range.setStart( nodes[i].node, match.index - nodes[i].start );
 			const span = document.createElement( "span" );
 			span.className = STAGE_DIRECTION_CLASS;
-			span.textContent = match[0];
-			fragment.append( span );
-			last = match.index + match[0].length;
+			span.append( range.extractContents() );
+			range.insertNode( span );
 		}
-		if ( last < text.length ) {
-			fragment.append( text.slice( last ) );
-		}
-		textNode.replaceWith( fragment );
 	}
 }
 
@@ -58,7 +72,7 @@ export function buildWordIndex( rootEl ) {
 
 	const walker = document.createTreeWalker( rootEl, NodeFilter.SHOW_TEXT, {
 		acceptNode: node =>
-			node.parentElement?.closest( `.${ STAGE_DIRECTION_CLASS }` )
+			node.parentElement?.closest( ".stage-direction, .production-comment, style, script" )
 				? NodeFilter.FILTER_REJECT
 				: NodeFilter.FILTER_ACCEPT
 	} );

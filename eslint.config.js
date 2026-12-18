@@ -11,6 +11,10 @@ export default defineConfig( [ {
 			// so they're devDependencies rather than runtime dependencies
 			allowModules: [
 				"electron",
+				"@electron/asar",
+				"@electron/packager",
+				"jsdom",
+				"jszip",
 				"codemirror",
 				"@codemirror/lang-markdown",
 				"@codemirror/language-data",

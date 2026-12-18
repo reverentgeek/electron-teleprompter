@@ -1,0 +1,10 @@
+* { box-sizing: border-box; }
+body { margin: 0; padding: 16px; color: #f4f4f4; background: #20232a; font: 15px system-ui, sans-serif; }
+h1 { margin: 0 0 14px; font-size: 18px; }
+section { display: flex; gap: 8px; margin: 8px 0; }
+button { flex: 1; min-height: 48px; border: 1px solid #555; border-radius: 7px; background: #343943; color: inherit; font: inherit; cursor: pointer; }
+button:hover, button:focus-visible { background: #4a5260; outline: 2px solid #8ab4f8; }
+#phone-info { margin-top: 16px; padding: 12px; border-radius: 8px; background: #111318; }
+#phone-info h2 { font-size: 15px; }
+#phone-info img { display: block; width: min(100%, 220px); margin: auto; background: white; }
+#phone-info p { color: #ffd166; font-size: 12px; }

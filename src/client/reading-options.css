@@ -1,0 +1,46 @@
+@import "../../node_modules/@fontsource/atkinson-hyperlegible/400.css";
+@import "../../node_modules/@fontsource/atkinson-hyperlegible/700.css";
+@import "../../node_modules/@fontsource/atkinson-hyperlegible/400-italic.css";
+@import "../../node_modules/@fontsource/atkinson-hyperlegible/700-italic.css";
+@import "../../node_modules/@fontsource/opendyslexic/400.css";
+@import "../../node_modules/@fontsource/opendyslexic/700.css";
+@import "../../node_modules/@fontsource/opendyslexic/400-italic.css";
+@import "../../node_modules/@fontsource/opendyslexic/700-italic.css";
+
+.reading-options-dialog {
+	width: min(520px, calc(100vw - 40px));
+	max-height: calc(100vh - 40px);
+	border: 1px solid #666;
+	border-radius: 10px;
+	padding: 1.25rem;
+	background: #252830;
+	color: #f4f4f4;
+	font: 14px Helvetica, Arial, sans-serif;
+	box-shadow: 0 8px 32px #0009;
+}
+.reading-options-dialog::backdrop { background: #0009; }
+.reading-options-dialog h2 { margin: 0 0 1rem; font-size: 18px; }
+.reading-options-dialog label { display: grid; grid-template-columns: 1fr 1.2fr; align-items: center; gap: 1rem; margin: .7rem 0; }
+.reading-options-dialog input, .reading-options-dialog select, .reading-options-dialog textarea { box-sizing: border-box; width: 100%; padding: .45rem; font: inherit; }
+.reading-options-dialog textarea { grid-column: 1 / -1; font-family: ui-monospace, monospace; }
+.reading-options-dialog p { margin: .3rem 0; font-size: 12px; color: #bbb; }
+.reading-options-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.reading-options-actions button { padding: .5rem 1rem; cursor: pointer; }
+
+#md .production-comment { color: #ffd166; font-size: .65em; font-style: italic; }
+#md.is-running .production-comment { display: none; }
+.reading-options-dialog { box-sizing: border-box; -webkit-app-region: no-drag; }
+.reading-options-dialog button, .reading-options-dialog select, .reading-options-dialog input, .reading-options-dialog textarea {
+	color-scheme: dark;
+	border: 1px solid #586171;
+	border-radius: 5px;
+	background: #323844;
+	color: #f1f4fa;
+}
+.reading-options-dialog button.primary { background: #1961bc; border-color: #4784ce; }
+.reading-options-dialog button:hover { border-color: #99c7ff; }
+.reading-options-dialog input[type=checkbox] { width: auto; justify-self: start; }
+.reading-options-dialog h3 { margin-top: 1rem; font-size: 14px; }
+.reading-options-dialog [role=alert] { color: #ffa493; }
+.reading-options-dialog .key-bindings { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: .4rem 1rem; }
+.reading-options-dialog .key-bindings label { margin: 0; font-size: 13px; gap: .4rem; }

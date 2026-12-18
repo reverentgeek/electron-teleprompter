@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+	<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self';">
+	<title>Teleprompter remote</title>
+	<style>
+		*{box-sizing:border-box}body{margin:0;padding:20px;background:#17191e;color:#f4f4f4;font:17px system-ui,sans-serif}main{max-width:560px;margin:auto}h1{font-size:24px;margin:0 0 8px}.warning{padding:12px;background:#3a2d12;border-left:4px solid #ffd166;color:#ffe4a3;font-size:14px}.status{min-height:24px;margin:12px 0;color:#a9d6a5}.status.error{color:#ff8a80}section{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}button{min-height:62px;border:1px solid #505560;border-radius:9px;background:#30343c;color:inherit;font:600 17px system-ui,sans-serif;touch-action:manipulation}button:active{background:#4b5360}button:focus-visible{outline:3px solid #8ab4f8}.wide{grid-column:1/-1}
+	</style>
+</head>
+<body><main>
+	<h1>Teleprompter controls</h1>
+	<p class="warning">Unencrypted local network connection. Only use on a trusted Wi-Fi network. Turn off Phone Remote on the computer to revoke this pairing.</p>
+	<p id="status" class="status" role="status" aria-live="polite">Waiting for the computer…</p>
+	<section aria-label="Scrolling"><button data-action="steady">Steady scroll</button><button data-action="voice">Voice follow</button><button data-action="slower">Slower</button><button data-action="faster">Faster</button></section>
+	<section aria-label="Navigation"><button data-action="previous">Previous section</button><button data-action="next">Next section</button><button class="wide" data-action="top">Go to top</button><button data-action="up">Scroll up</button><button data-action="down">Scroll down</button></section>
+</main><script>
+"use strict";
+const key=location.hash.slice(1);history.replaceState(null,"",location.pathname);
+const status=document.querySelector("#status");
+function show(text,error=false){status.textContent=text;status.classList.toggle("error",error)}
+if(!key)show("Pairing key missing. Scan the QR code again.",true);else show("Connected to your local remote.");
+document.querySelectorAll("[data-action]").forEach(button=>button.addEventListener("click",async()=>{
+	if(!key){show("Pairing key missing. Scan the QR code again.",true);return}
+	button.disabled=true;show("Sending command…");
+	try{const response=await fetch("/action",{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+key},body:JSON.stringify({action:button.dataset.action})});if(response.status===204)show("Command sent.");else if(response.status===401||response.status===429)show("Pairing expired or rejected. Scan a new QR code.",true);else show("Command was rejected.",true)}catch{show("Connection lost. Check the computer and Wi-Fi.",true)}finally{button.disabled=false}
+}));
+</script></body></html>

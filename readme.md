@@ -12,6 +12,9 @@ Desktop teleprompter app built with [Electron.js](https://www.electronjs.org/).
 - Voice-driven auto-scroll — speak your script and the prompter follows you, using speech recognition on your computer (no internet needed) or [Deepgram](https://deepgram.com/)
 - Live reload — script automatically reloads when the file is modified externally
 - Reading aids — highlight the sentence you're on, and a focus band that fades text away from the reading line (View > Highlight Current Sentence, View > Focus Band)
+- Script cues, timed pauses, section pacing and an end-of-take summary
+- Offline reading fonts, custom CSS and adjustable margins, headings and shadows
+- Optional voice commands, clicker and pedal bindings, gamepad, control pad and phone remote
 - Adjustable background opacity
 - Font size is persisted across sessions
 - Mirror/flip mode — for physical teleprompter setups with beam splitters
@@ -73,6 +76,33 @@ Steady scroll glides the script at a set pace in words per minute. It doesn't ne
 - It stops by itself at the end of the script. Click the indicator to stop it.
 
 The pace ranges from 60 to 300 words per minute and starts at 140. Steady scroll and voice-driven auto-scroll can't run at the same time: starting one stops the other.
+
+### Reading preferences
+
+Open **View > Reading Preferences** to change side margins, center the text, adjust heading size, add a shadow or outline, and choose a font. Atkinson Hyperlegible and OpenDyslexic are bundled for offline use. Preferences apply across scripts.
+
+You can show, dim or hide bracketed cues, including cues with inline formatting such as `[look *left*]`. HTML comments such as `<!-- switch slides -->` appear as production notes while paused and disappear when scrolling or listening starts. Speech matching and word counts skip both kinds of notes.
+
+Custom CSS accepts ordinary style rules scoped to the script. Use `:scope` for the script container. For example, try the following rules.
+
+```css
+:scope { line-height: 1.4 }
+p { color: ivory }
+strong { color: gold }
+```
+
+### Script directives and pacing
+
+Add these instructions to the text of a script. They stay visible and are excluded from the spoken words. Steady scroll acts on each instruction at the reading line. During voice follow they serve as visual cues.
+
+| Directive | Steady scroll behavior |
+| --- | --- |
+| `{pause}` or `{stop}` | Wait for Space to continue. |
+| `{pause: 3s}` | Count down for three seconds, then continue. |
+| `{marker: Demo}` | Label a point you can jump to using **Controls > Jump to Marker**. |
+| `{target: 1:20, wpm: 140}` | Start a section with an 80-second target and a temporary speed of 140 words per minute. |
+
+A target lasts until the next target or the end of the script. Use minutes and seconds, and optionally add a speed between 60 and 300 WPM. Enable **View > Show Pacing** for elapsed and remaining time, a pace estimate based on progress through the section, and a summary at the end of the take. Turning off the indicator leaves pauses and speed changes active.
 
 ### Voice-Driven Auto-Scroll
 
@@ -180,12 +210,34 @@ A few notes:
 | `Cmd+Option+Down` / `Ctrl+Alt+Down` | Move reading line down     |
 | `Cmd+Option+0` / `Ctrl+Alt+0`       | Reset reading line         |
 
+## Controls
+
+Open **Controls > Voice, Clicker and Gamepad** to configure inputs. Voice commands and gamepad controls start off.
+
+- **Voice commands.** Enable them before starting voice follow. Say “Prompter” followed by “pause”, “resume”, “faster”, “slower”, “back”, “next”, “section three” or “resync”. Sections count from the first H2. Resync returns speech matching to the reading line. Pausing keeps the microphone on so it can hear “resume”. Use `Cmd/Ctrl+Shift+L` to stop listening.
+- **Word corrections.** Enter one pair per line, with the word the recognizer hears on the left and the word in the script on the right, such as `Neal = Neil`. Changes apply the next time you start listening.
+- **Clicker or pedal.** Focus an action field and press the key your device sends. Backspace clears a binding. These bindings work in preview when the prompter has focus.
+- **Game controller.** Press a button to make a connected controller available. On a standard controller, A toggles steady scroll, B toggles voice follow, the shoulder buttons change speed and the D-pad scrolls or changes sections.
+- **Operator window.** Choose **Controls > Toggle Control Pad** for a separate upright window. Mirroring affects only the script.
+
+### Phone remote
+
+On a trusted private Wi-Fi network, choose **Controls > Start Phone Remote** and scan the code on the control pad. The computer and phone must be able to reach each other. The phone can control navigation, speed and both scrolling modes, including starting microphone input.
+
+The remote is off at launch. It uses unencrypted HTTP on a private IPv4 interface, with a new random pairing key each time it starts. Keep the QR code private. Repeated rejected keys temporarily block requests from that address. Close the control pad or choose **Stop Phone Remote** to disconnect and revoke the key. Scan a new code to reconnect.
+
 ## Developer Setup
 
-1. Install [Node.js LTS](https://nodejs.org/) (v22+)
+1. Install [Node.js](https://nodejs.org/) (22.16 or newer) and the pnpm version pinned in `package.json`.
 1. Clone or download the source code.
-1. Open a terminal/command window, change to the source code folder, and install dependencies using `npm install`.
-1. Launch the app from the terminal using `npm start`.
+1. Open a terminal/command window, change to the source code folder, and install dependencies using `pnpm install --frozen-lockfile`.
+1. Launch the app with `pnpm start`.
+
+Run `pnpm test` for regression tests and `pnpm exec eslint .` for a read-only lint check. Run `pnpm build` to package the app for the current platform. The build checks the archive contents and the unpacked native speech libraries. Install dependencies for the target platform before packaging.
+
+## Acknowledgments
+
+Several features were ported or adapted from [Sightline Prompter](https://github.com/JoJo-1965/sightline-prompter) by Joanne Lockwood, SEE Change Happen Ltd, under the MIT license. These include document import, local speech recognition, window placement and reading aids. See [LICENSE](LICENSE).
 
 ## Origin Story
 

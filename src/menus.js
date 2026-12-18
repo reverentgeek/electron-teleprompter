@@ -239,8 +239,25 @@ export function buildMenus( browserWindow, openScriptFile, recentFiles ) {
 				}
 			}
 		] },
+		{ label: "Controls", submenu: [
+			{ label: "Voice, Clicker and Gamepad…", click: () => browserWindow.webContents.send( "optionsDialog", "controls" ) },
+			{ label: "Jump to Marker…", click: () => browserWindow.webContents.send( "optionsDialog", "marker" ) },
+			{ type: "separator" },
+			{ label: "Toggle Control Pad", click: () => menuOptions.togglePad() },
+			{ label: menuOptions.phoneOn?.() ? "Stop Phone Remote" : "Start Phone Remote…", click: () => menuOptions.togglePhone() }
+		] },
 		// The standard View menu, plus reading aids and window placement.
 		{ label: "View", submenu: [
+			{
+				label: "Reading Preferences…",
+				click: () => browserWindow.webContents.send( "optionsDialog", "reading" )
+			},
+			{
+				label: "Show Pacing",
+				type: "checkbox",
+				checked: menuOptions.showPacing?.() ?? false,
+				click: item => menuOptions.setPacing?.( item.checked )
+			},
 			{
 				label: "Highlight Current Sentence",
 				type: "checkbox",

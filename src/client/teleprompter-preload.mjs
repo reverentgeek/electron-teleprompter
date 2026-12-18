@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
 
 contextBridge.exposeInMainWorld( "electron", {
+	onPreferences: callback => ipcRenderer.on( "preferences", ( _event, settings ) => callback( settings ) ),
+	savePreferences: ( key, value ) => ipcRenderer.send( "savePreferences", key, value ),
+	onOptionsDialog: callback => ipcRenderer.on( "optionsDialog", ( _event, name ) => callback( name ) ),
+	onControlAction: callback => ipcRenderer.on( "controlAction", ( _event, action ) => callback( action ) ),
+	onShowPacing: callback => ipcRenderer.on( "showPacing", ( _event, value ) => callback( value ) ),
 	onContent: callback => ipcRenderer.on( "content", ( _event, content ) => callback( content ) ),
 	// On-device speech recognition (speech.js)
 	speechStart: options => ipcRenderer.send( "speechStart", options ),
