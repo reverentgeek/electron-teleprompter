@@ -10,7 +10,7 @@ import { createSpeech } from "./speech.js";
 import { createGoogleDocs } from "./google-docs.js";
 import { centreIn, displayLabels, keepOnScreen } from "./utils/window-placement.js";
 
-const __dirname = import.meta.dirname; // eslint-disable-line n/no-unsupported-features/node-builtins
+const __dirname = import.meta.dirname;
 
 const MAX_RECENT_FILES = 10;
 

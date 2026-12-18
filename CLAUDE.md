@@ -57,5 +57,5 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 - Tab indentation
 - ESLint config splits: `node-esm` rules for main process, `browser` rules for `src/client/`
 - `src/client/editor-bundle.js` is excluded from ESLint (generated file)
-- Requires Node.js >= 22.16.0
+- Requires Node.js >= 24.15.0
 - Use `??` (nullish coalescing) instead of `||` for settings where `0` or `false` are valid values (e.g., opacity)

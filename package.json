@@ -21,7 +21,7 @@
 		"url": "https://github.com/reverentgeek/electron-teleprompter.git"
 	},
 	"engines": {
-		"node": ">=22.16.0"
+		"node": ">=24.15.0"
 	},
 	"devDependencies": {
 		"@codemirror/lang-markdown": "^6.5.3",
@@ -35,7 +35,7 @@
 		"esbuild": "^0.28.2",
 		"eslint": "^10.17.0",
 		"eslint-config-reverentgeek": "^7.2.8",
-		"jsdom": "^26.1.0",
+		"jsdom": "^31.3.0",
 		"jszip": "^3.10.2"
 	},
 	"dependencies": {

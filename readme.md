@@ -228,7 +228,7 @@ The remote is off at launch. It uses unencrypted HTTP on a private IPv4 interfac
 
 ## Developer Setup
 
-1. Install [Node.js](https://nodejs.org/) (22.16 or newer) and the pnpm version pinned in `package.json`.
+1. Install [Node.js](https://nodejs.org/) (24.15 or newer) and the pnpm version pinned in `package.json`.
 1. Clone or download the source code.
 1. Open a terminal/command window, change to the source code folder, and install dependencies using `pnpm install --frozen-lockfile`.
 1. Launch the app with `pnpm start`.
