@@ -34,13 +34,13 @@
 		"electron": "^45.8.2",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.17.0",
-		"eslint-config-reverentgeek": "^7.2.8",
+		"eslint-config-reverentgeek": "^7.2.9",
 		"jsdom": "^31.3.0",
 		"jszip": "^3.10.2"
 	},
 	"dependencies": {
-		"@fontsource/atkinson-hyperlegible": "^5.3.1",
-		"@fontsource/opendyslexic": "^5.3.1",
+		"@fontsource/atkinson-hyperlegible": "^6.0.0",
+		"@fontsource/opendyslexic": "^6.0.0",
 		"chokidar": "^6.0.1",
 		"mammoth": "^1.13.1",
 		"qrcode": "^1.5.4",
