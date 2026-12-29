@@ -34,7 +34,7 @@
 		"electron": "^45.8.2",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.17.0",
-		"eslint-config-reverentgeek": "^7.2.9",
+		"eslint-config-reverentgeek": "^7.2.10",
 		"jsdom": "^31.3.0",
 		"jszip": "^3.10.2"
 	},

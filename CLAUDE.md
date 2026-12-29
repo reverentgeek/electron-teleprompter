@@ -12,12 +12,12 @@ Electron Teleprompter is a desktop app that displays markdown/HTML as a transluc
 - **Build:** `npm run build` (uses `@electron/packager`, outputs to `dist/`)
 - **Build editor bundle:** `npm run build:editor` (esbuild bundles CodeMirror into `src/client/editor-bundle.js`)
 - **Lint:** `npm run lint` (ESLint with `--fix`, uses `eslint-config-reverentgeek`)
-- **Install deps:** `pnpm install` (pnpm v12.30.1 is the configured package manager)
+- **Install deps:** `pnpm install` (`packageManager` in `package.json` pins the pnpm version)
 - **Tests:** `pnpm test` runs Node regression tests under `test/`.
 
 ## Architecture
 
-Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`, a **pure** `contextBridge` IPC bridge with no DOM work) → renderer (`src/client/teleprompter.js`, where **all** DOM manipulation happens). Keep that split: logic added to the preload breaks the ESM/contextBridge ordering below.
+Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`, a **pure** `contextBridge` IPC bridge with no DOM work) → renderer (`src/client/teleprompter.js` and the modules it imports, where all DOM manipulation happens). Keep that split: logic added to the preload breaks the ESM/contextBridge ordering below.
 
 `src/client/editor-bundle.js` is an esbuild IIFE (`window.EditorModule`) built from `src/client/editor.js`. It is **gitignored and regenerated** on `npm start`/`npm run build` — never edit or commit it.
 
@@ -43,9 +43,9 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 **File watching:** Main process uses `chokidar` to watch the opened script file and auto-reloads on external changes. Watcher is paused during edit mode to prevent conflicts.
 
-**State persistence:** `app-state.json` at `~/Library/Application Support/Electron Teleprompter/` stores window geometry, fontSize, opacity, mirrored, alwaysOnTop, and recentFiles. On first launch (no state file), the window centers on screen.
+**State persistence:** `app-state.json` at `~/Library/Application Support/Electron Teleprompter/` stores window geometry, recentFiles and the saved settings, including the Deepgram API key. `saveState()` in `src/main.js` has the full list. On first launch (no state file), the window centers on screen.
 
-**Startup:** Only one instance runs (`requestSingleInstanceLock`, keyed to the user data folder); a second launch focuses the existing window. Auto-loads the most recent file from `recentFiles` and restores fontSize, opacity, and mirrored settings via `did-finish-load` IPC messages. Always starts in preview mode.
+**Startup:** Only one instance runs (`requestSingleInstanceLock`, keyed to the user data folder); a second launch focuses the existing window. Auto-loads the most recent file from `recentFiles` and sends the saved display and scrolling settings to the renderer in `did-finish-load` IPC messages. Always starts in preview mode.
 
 **Preload considerations:** The preload is an ESM file (`.mjs`). `sandbox: false` is required in webPreferences for ESM preloads to work. `nodeIntegration: false` is set for security. The renderer script uses `type="module"` to guarantee it runs after the preload's `contextBridge` setup.
 
@@ -53,7 +53,7 @@ Main process (`src/main.js`) → preload (`src/client/teleprompter-preload.mjs`,
 
 ## Code Style
 
-- ES modules throughout (`.js` and `.mjs` extensions)
+- ES modules (`.js` and `.mjs`), except `src/client/pad-preload.cjs`: the control pad window is sandboxed, and sandboxed preloads must be CommonJS
 - Tab indentation
 - ESLint config splits: `node-esm` rules for main process, `browser` rules for `src/client/`
 - `src/client/editor-bundle.js` is excluded from ESLint (generated file)
