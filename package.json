@@ -31,7 +31,7 @@
 		"@electron/asar": "^4.3.4",
 		"@electron/packager": "^20.3.1",
 		"codemirror": "^6.0.2",
-		"electron": "^45.8.2",
+		"electron": "^45.8.3",
 		"esbuild": "^0.28.2",
 		"eslint": "^10.17.0",
 		"eslint-config-reverentgeek": "^7.2.10",
@@ -46,7 +46,7 @@
 		"qrcode": "^1.5.4",
 		"sherpa-onnx-node": "^2.0.4",
 		"showdown": "^2.1.0",
-		"unpdf": "^3.1.0"
+		"unpdf": "^3.1.1"
 	},
 	"packageManager": "pnpm@12.31.0+sha512.90cdfee8c65ef9820815252693b0ca14d16bb15283fb5729d82b37dc33c46f69a0dc2539c0cca8a7f737a5a1e20a351d630611ce0809504f824daa7e36f4b9d0"
 }
